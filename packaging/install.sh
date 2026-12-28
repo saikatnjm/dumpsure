@@ -42,7 +42,7 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
     sleep 1
     state=$(curl -fsS --noproxy '*' http://127.0.0.1:7432/api/me 2>/dev/null) && break
 done
-[ -n "$state" ] && systemctl is-active --quiet dumpsure || stop "Dumpsure did not start. To see why: journalctl -u dumpsure -n 20"
+[ -n "$state" ] || stop "Dumpsure did not start. To see why: journalctl -u dumpsure -n 20"
 echo "Dumpsure is running. Open http://127.0.0.1:7432"
 
 case "$state" in *'"setup":true'*)
