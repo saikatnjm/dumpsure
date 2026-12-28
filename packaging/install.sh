@@ -36,7 +36,22 @@ systemctl daemon-reload
 systemctl enable dumpsure >/dev/null 2>&1
 systemctl restart dumpsure
 
-sleep 1
-systemctl is-active --quiet dumpsure || stop "Dumpsure did not start. To see why: journalctl -u dumpsure -n 20"
+# Wait until the page answers. Before a password is chosen, it also needs its setup code shown.
+state=
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+    sleep 1
+    state=$(curl -fsS --noproxy '*' http://127.0.0.1:7432/api/me 2>/dev/null) && break
+done
+[ -n "$state" ] && systemctl is-active --quiet dumpsure || stop "Dumpsure did not start. To see why: journalctl -u dumpsure -n 20"
 echo "Dumpsure is running. Open http://127.0.0.1:7432"
-journalctl -u dumpsure -n 20 -o cat 2>/dev/null | grep "setup code" | tail -n 1 || true
+
+case "$state" in *'"setup":true'*)
+    # The log can be a moment late. Only this start counts: an older code no longer works.
+    run=$(systemctl show -p InvocationID --value dumpsure)
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        code=$(journalctl "_SYSTEMD_INVOCATION_ID=$run" -o cat 2>/dev/null | grep "setup code" | tail -n 1) && [ -n "$code" ] && break
+        sleep 1
+    done
+    echo "${code:-To see the setup code: sudo journalctl -u dumpsure -n 20}"
+    ;;
+esac

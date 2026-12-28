@@ -41,9 +41,15 @@ jobs:
         run: |
           set -eux
           up() { curl -fsS --retry 10 --retry-delay 1 --retry-connrefused http://127.0.0.1:7432/api/me; }
-          sudo sh packaging/install.sh | tee out
-          grep -q "setup code" out
+          # A new user cannot log in without the code, so it must show every time.
+          for i in 1 2 3 4 5; do
+            sudo sh packaging/install.sh --remove
+            sudo rm -rf /var/lib/dumpsure
+            sudo sh packaging/install.sh | tee out
+            code=$(grep -oE '[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}' out)
+          done
           up
+          curl -fsS -H 'X-Dumpsure: 1' -d "{\"code\":\"$code\",\"password\":\"only-for-this-test\"}" http://127.0.0.1:7432/api/setup
           docker run -d --name sample -e POSTGRES_PASSWORD=sample postgres:17
           sleep 15
           docker exec sample psql -U postgres -c "create database shop"
