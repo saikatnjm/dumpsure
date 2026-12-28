@@ -593,13 +593,15 @@ async function storage() {
 
 async function settings() {
   const s = await api('settings');
+  const link = (ic, words, href) => h('a.button', { href, target: '_blank', rel: 'noopener noreferrer' }, icon(ic), words);
   const line = (title, words, control) => h('.setting', {}, h('.grow', {}, h('b', {}, title), h('span.sub', {}, words)), control);
   put(h('.narrow', {},
     h('.card', {}, h('h2', {}, 'Look'), line('Theme', 'System follows your computer.', chips([['system', 'System'], ['light', 'Light'], ['dark', 'Dark']], theme(), 'Theme', t => { theme(t); drawTop(); })),
       line('Animations', 'Small movements on this page.', chips([['on', 'On'], ['off', 'Off']], motion(), 'Animations', motion))),
     h('.card', {}, h('h2', {}, 'Login'), line('This browser', 'You stay logged in for 30 days.', h('button', { onclick: () => app.querySelector('[data-key=n-out]').click() }, 'Log out')),
       line('Password', 'To change it, run "dumpsure reset-password" on the server.')),
-    h('.card', {}, h('h2', {}, 'About'), line('Dumpsure', 'PostgreSQL backups that are proven to restore.', h('span.soft', {}, s.version)))));
+    h('.card', {}, h('h2', {}, 'About'), line('Dumpsure', 'PostgreSQL backups that are proven to restore.', h('span.soft', {}, s.version)),
+      line('Free and open source', 'If it helps you, a star or a coffee helps it grow.', h('.chips', {}, link('star', 'Star on GitHub', 'https://github.com/saikatnjm/dumpsure'), link('cup', 'Buy me a coffee', 'https://buymeacoffee.com/njmsaikat'))))));
 }
 
 start();

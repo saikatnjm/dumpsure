@@ -337,6 +337,7 @@ impl App {
             (Method::Get, "/") => Some(("text/html; charset=utf-8", include_str!("../web/index.html"))),
             (Method::Get, "/app.css") => Some(("text/css; charset=utf-8", include_str!("../web/app.css"))),
             (Method::Get, "/app.js") => Some(("text/javascript; charset=utf-8", include_str!("../web/app.js"))),
+            (Method::Get, "/signature.js") => Some(("text/javascript; charset=utf-8", include_str!("../web/signature.js"))),
             (Method::Get, "/icon.svg") => Some(("image/svg+xml", include_str!("../web/icon.svg"))),
             _ => None,
         };

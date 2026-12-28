@@ -8,7 +8,7 @@ mkdir -p "$out/demo"
 cp "$here"/* "$out/"
 rm "$out/build.sh"
 mv "$out/demo.js" "$out/demo/demo.js"
-cp "$here"/../web/icon.svg "$out/"
+cp "$here"/../web/icon.svg "$here"/../web/signature.js "$out/"
 cp "$here"/../web/* "$out/demo/"
 # The program serves its page from "/", the demo sits in a folder.
 sed -i 's#="/#="#g; s#<script type="module"#<meta name="robots" content="noindex">\n<script src="demo.js"></script>\n&#' "$out/demo/index.html"
