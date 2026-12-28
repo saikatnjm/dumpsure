@@ -256,6 +256,11 @@ fn hangs(l: &Lab) {
     let c = l.case("hang", "big");
     c.backup();
     let (child, id) = c.until("Restoring", &["--max-minutes", "0.2"]);
+    // Docker refuses to start a program in a paused container, so the restore must be at work first.
+    let end = Instant::now() + Duration::from_secs(10);
+    while !docker(&["top", &id]).contains("pg_restore") {
+        assert!(Instant::now() < end, "the restore never started");
+    }
     docker(&["pause", &id]);
     let t = Instant::now();
     c.fails(&child.wait_with_output().unwrap(), "did not finish within 12 seconds");
