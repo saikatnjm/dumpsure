@@ -1,0 +1,28 @@
+[Unit]
+Description=Dumpsure, PostgreSQL backups that are proven to restore
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/dumpsure serve --data /var/lib/dumpsure
+StateDirectory=dumpsure
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=5
+
+# Dumpsure talks to Docker, and whoever can do that controls the computer.
+# So it runs as root openly, with everything it does not need switched off.
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+
+[Install]
+WantedBy=multi-user.target
