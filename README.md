@@ -14,7 +14,21 @@ This is a first version (0.1.0). Try it on data you can lose before you rely on 
 
 You need Linux with systemd, Docker and `curl`. For S3 buckets you also need [rclone](https://rclone.org/install/).
 
-Build it with [Rust](https://rustup.rs) (there is no ready-made download yet):
+```sh
+curl -fsSL https://saikatnjm.github.io/dumpsure/install.sh | sh
+```
+
+This downloads the newest version for x86_64 or ARM, checks it, and asks for your password to install the service. Run it again to update. To remove Dumpsure and keep your backups:
+
+```sh
+curl -fsSL https://saikatnjm.github.io/dumpsure/install.sh | sh -s -- --remove
+```
+
+The installer prints a setup code. Open <http://127.0.0.1:7432>, enter the code and choose a password.
+
+To only try it, download the `.tar.gz` for your computer from [Releases](https://github.com/saikatnjm/dumpsure/releases/latest), unpack it, and run `./dumpsure serve` in the new folder.
+
+To build it yourself with [Rust](https://rustup.rs):
 
 ```sh
 git clone https://github.com/saikatnjm/dumpsure.git
@@ -23,10 +37,6 @@ cargo build --release
 cp target/release/dumpsure packaging/
 sudo sh packaging/install.sh
 ```
-
-The installer prints a setup code. Open <http://127.0.0.1:7432>, enter the code and choose a password.
-
-To only try it, skip the installer and run `target/release/dumpsure serve`.
 
 On a server, reach the page through SSH, then open the same address on your own computer:
 

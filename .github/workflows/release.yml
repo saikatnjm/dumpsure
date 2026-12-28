@@ -60,5 +60,31 @@ jobs:
           set -eu
           cd dist
           sha256sum -- *.tar.gz > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Dumpsure $GITHUB_REF_NAME" --generate-notes ./*
+          cat > ../notes.md <<'EOF'
+          Install or update on Linux with systemd and Docker:
+
+          ```sh
+          curl -fsSL https://saikatnjm.github.io/dumpsure/install.sh | sh
+          ```
+
+          Or download the file for your computer: `x86_64` for most, `aarch64` for ARM. Every file is listed in `SHA256SUMS`.
+          EOF
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Dumpsure $GITHUB_REF_NAME" --notes-file ../notes.md --generate-notes ./*
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+
+  # What a new user does, with the files that were just published.
+  check:
+    needs: publish
+    strategy:
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          set -eux
+          sh < site/install.sh | tee out
+          grep -q "setup code" out
+          test "$(dumpsure version)" = "dumpsure ${GITHUB_REF_NAME#v}"
+          sh -s -- --remove < site/install.sh
+          test ! -e /usr/local/bin/dumpsure

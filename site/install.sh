@@ -1,6 +1,7 @@
 #!/bin/sh
 # Downloads the newest Dumpsure, checks it, and installs or updates the service:
 #   curl -fsSL https://saikatnjm.github.io/dumpsure/install.sh | sh
+# To remove it and keep your backups, end the line with: sh -s -- --remove
 set -eu
 
 # Everything is in a function, so a download that is cut off runs nothing.
@@ -25,7 +26,7 @@ main() {
     grep " $file\$" SHA256SUMS | sha256sum -c - >/dev/null || stop "The download is damaged. Try again."
     tar -xzf "$file"
 
-    if [ "$(id -u)" = 0 ]; then sh dumpsure/install.sh; else sudo sh dumpsure/install.sh; fi
+    if [ "$(id -u)" = 0 ]; then sh dumpsure/install.sh "$@"; else sudo sh dumpsure/install.sh "$@"; fi
 }
 
-main
+main "$@"
