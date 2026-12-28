@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["site/**", "docs/**", "*.md"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: clippy }
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Get what the tests use
+        run: |
+          docker pull -q postgres:15
+          curl -fsSLo /tmp/rclone.deb https://downloads.rclone.org/v1.76.1/rclone-v1.76.1-linux-amd64.deb
+          sudo dpkg -i /tmp/rclone.deb
+      # One at a time: every test starts databases of its own.
+      - run: cargo test --locked -- --include-ignored --test-threads=1
+
+  # The installer on a real systemd: install, answer, restart, update, remove.
+  install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: shellcheck packaging/install.sh site/install.sh
+      - run: cargo build --release --locked && cp target/release/dumpsure packaging/
+      - name: Install and use it
+        run: |
+          set -eux
+          up() { curl -fsS --retry 10 --retry-delay 1 --retry-connrefused http://127.0.0.1:7432/api/me; }
+          sudo sh packaging/install.sh | tee out
+          grep -q "setup code" out
+          up
+          docker run -d --name sample -e POSTGRES_PASSWORD=sample postgres:17
+          sleep 15
+          docker exec sample psql -U postgres -c "create database shop"
+          docker exec sample psql -U postgres -d shop -c "create table orders as select id, now() as made from generate_series(1, 5000) id"
+          sudo dumpsure backup sample shop --to /var/backups/dumpsure --data /var/lib/dumpsure
+          sudo dumpsure test sample shop --data /var/lib/dumpsure
+          sudo systemctl restart dumpsure
+          up
+          sudo sh packaging/install.sh
+          up
+          sudo sh packaging/install.sh --remove
+          ! systemctl is-active dumpsure
+          test ! -e /usr/local/bin/dumpsure
+          sudo sh -c 'ls /var/backups/dumpsure/sample/*.dump'
+      - if: failure()
+        run: sudo journalctl -u dumpsure -n 50 --no-pager

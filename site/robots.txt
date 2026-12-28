@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://saikatnjm.github.io/dumpsure/sitemap.xml

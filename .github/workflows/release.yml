@@ -1,0 +1,64 @@
+# Builds the Linux downloads. A tag like v0.1.0 publishes them as a release;
+# started by hand it only builds, and keeps the files with the run.
+#
+# The file names never change, so releases/latest/download/<name> is always the newest version.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest, arch: x86_64 }
+          - { os: ubuntu-24.04-arm, arch: aarch64 }
+    runs-on: ${{ matrix.os }}
+    env:
+      TARGET: ${{ matrix.arch }}-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@v5
+      - name: The tag matches Cargo.toml
+        if: github.ref_type == 'tag'
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "${{ matrix.arch }}-unknown-linux-musl" }
+      - run: sudo apt-get update -q && sudo apt-get install -yq musl-tools
+      - run: cargo build --release --locked --target "$TARGET"
+      - name: Pack it, then check that it runs on an old and a tiny Linux
+        run: |
+          set -eux
+          mkdir -p dist dumpsure
+          cp "target/$TARGET/release/dumpsure" packaging/install.sh packaging/dumpsure.service README.md LICENSE dumpsure/
+          for image in debian:10 alpine:3; do docker run --rm -v "$PWD/dumpsure:/d:ro" "$image" /d/dumpsure version; done
+          size=$(stat -c %s dumpsure/dumpsure); echo "$size bytes"
+          test "$size" -le 8000000
+          tar -czf "dist/dumpsure-linux-${{ matrix.arch }}.tar.gz" --owner=0 --group=0 dumpsure
+      - uses: actions/upload-artifact@v4
+        with: { name: "dumpsure-${{ matrix.arch }}", path: dist/* }
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      # A draft until every file is in, so "latest" never has missing downloads.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          cd dist
+          sha256sum -- *.tar.gz > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Dumpsure $GITHUB_REF_NAME" --generate-notes ./*
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest

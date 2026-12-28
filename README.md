@@ -1,8 +1,8 @@
 # Dumpsure
 
-PostgreSQL backups that are proven to restore.
+PostgreSQL backups that are proven to restore. **[Try the live demo](https://saikatnjm.github.io/dumpsure/)**
 
-Dumpsure backs up databases that run in Docker, then restores each backup into a separate temporary database and compares every table and row count. You see one plain answer: your backups restore, or what is wrong and what to do.
+Dumpsure backs up databases that run in Docker, then restores the newest backup into a separate temporary database and compares every table and row count: every week by itself, or whenever you press **Test now**. You see one plain answer: your backups restore, or what is wrong and what to do.
 
 One small program written in Rust, about 2 MB. No separate database or runtime to look after.
 
