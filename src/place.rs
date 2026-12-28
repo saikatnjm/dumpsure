@@ -172,7 +172,7 @@ pub fn download(store: &Store, from: &str, folder: &Path, limit: u64) -> Res<Pat
 
 /// Removes one backup and the two small files beside it.
 pub fn remove(store: &Store, path: &str) -> Res<()> {
-    if !path.ends_with(".dump") {
+    if !crate::db::is_backup(path) {
         return Err(problem("That is not a backup file.", "Nothing was removed."));
     }
     if is_bucket(path) {

@@ -59,6 +59,7 @@ input,select{font:inherit;width:100%;min-width:0;height:42px;color:var(--text);b
 .gap>*+*,.inside>*+*{margin-top:16px}.gap>:empty,.inside>:empty,.narrow>:empty{display:none}
 .with{display:flex;align-items:center;gap:14px}.bar{display:flex;align-items:center;gap:12px}
 .switch{display:flex;align-items:center;gap:14px;cursor:pointer}.switch input{appearance:none;width:46px;height:27px;flex:none;border-radius:99px;background:var(--line);cursor:pointer;position:relative;transition:background .15s}.switch input:after{content:"";position:absolute;top:3px;left:3px;width:19px;height:19px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0004;transition:transform .15s}.switch input:checked{background:var(--accent)}.switch input:checked:after{transform:translateX(19px)}
+.under{margin:14px 0 0;padding-top:18px;border-top:1px solid var(--line);font-size:15px;font-weight:650}.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:14px 0}.facts dt{font-size:13px;color:var(--soft)}.facts dd{font-size:20px;font-weight:650;letter-spacing:-.01em}
 .setting{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px;padding:14px 0;border-top:1px solid var(--line)}h2+.setting{border-top:0}.setting:last-child{padding-bottom:0}.setting .grow{min-width:200px}.setting .chips{margin:0}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}.chips button{white-space:normal;overflow-wrap:anywhere;text-align:left}.chips button[aria-pressed=true]{border-color:var(--accent);background:var(--tint);box-shadow:inset 0 0 0 1px var(--accent)}.chips+div>*{margin-top:16px}
 details.card{padding:0}summary{display:flex;align-items:center;gap:12px;padding:16px 20px;cursor:pointer;list-style:none;border-radius:16px}summary::-webkit-details-marker{display:none}summary:hover h2{color:var(--accent)}.turn{color:var(--soft);transition:transform .15s;width:16px!important;height:16px!important}details[open]>summary .turn{transform:rotate(90deg)}.inside{padding:4px 20px 20px}
@@ -79,3 +80,5 @@ td,td:first-child,td:last-child{display:block;padding:0;border:0}td>div>.sub{dis
 .toast{left:16px;right:16px;bottom:16px;max-width:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 :root[data-motion=off] *{transition:none!important;animation:none!important}
+.pick>*+*{margin-top:10px}
+td .badge{white-space:nowrap}

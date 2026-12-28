@@ -3,9 +3,11 @@
 use crate::{
     alerts::{self, Channels},
     backup,
+    db::{self, Kind},
+    docker::{self, Target},
+    files,
     place::{self, Bucket},
     plan::{self, Plan},
-    postgres::{self, Target},
     restore,
     store::{Fresh, Protected, Store},
     util::*,
@@ -42,6 +44,8 @@ struct App {
     wake: Mutex<mpsc::Sender<()>>,
     keep_free: u64,
     limit: u64,
+    /// How long it took to get ready.
+    started_in: Duration,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -72,6 +76,13 @@ fn sorry(p: &Problem) -> Answer {
     (400, json!({"what": p.what, "next": p.next}))
 }
 
+/// Bytes of memory this program holds right now.
+fn memory() -> Option<u64> {
+    let all = std::fs::read_to_string("/proc/self/status").ok()?;
+    let kb = all.lines().find_map(|l| l.strip_prefix("VmRSS:"))?;
+    Some(kb.trim().trim_end_matches(" kB").parse::<u64>().ok()? * 1024)
+}
+
 /// Forgets the password and every login, and returns the code to start again.
 pub fn new_setup_code(store: &Store) -> Res<String> {
     // No letters or digits that look alike.
@@ -83,7 +94,7 @@ pub fn new_setup_code(store: &Store) -> Res<String> {
     Ok(format!("{}-{}-{}", &raw[..4], &raw[4..8], &raw[8..]))
 }
 
-pub fn serve(store: Store, data: &Path, listen: &str, keep_free: u64, limit: u64) -> Res<()> {
+pub fn serve(store: Store, data: &Path, listen: &str, keep_free: u64, limit: u64, start: Instant) -> Res<()> {
     let server = Server::http(listen).map_err(|e| {
         problem(
             format!("Could not open the web page on {listen}: {e}."),
@@ -113,6 +124,7 @@ pub fn serve(store: Store, data: &Path, listen: &str, keep_free: u64, limit: u64
         wake: Mutex::new(wake),
         keep_free,
         limit,
+        started_in: start.elapsed(),
     };
     std::thread::scope(|s| {
         let (app, server) = (&app, &server);
@@ -129,8 +141,8 @@ pub fn serve(store: Store, data: &Path, listen: &str, keep_free: u64, limit: u64
     Ok(())
 }
 
-fn target(d: &Protected, c: postgres::Container, password: Option<String>, limit: u64) -> Target {
-    Target { container: c.id, name: c.name, database: d.database.clone(), user: d.user.clone(), password, limit }
+fn target(d: &Protected, c: docker::Container, password: Option<String>, limit: u64) -> Target {
+    Target { kind: c.kind, container: c.id, name: c.name, database: d.database.clone(), user: d.user.clone(), password, limit }
 }
 
 impl App {
@@ -189,9 +201,9 @@ impl App {
                         let (what, does) = if job == Job::Test { ("restore test", "tests") } else { ("backup", "backs up") };
                         store.alert(
                             "missed",
-                            &format!("{}: a planned {what} was missed", d.database),
+                            &format!("{}: a planned {what} was missed", d.label()),
                             &problem(
-                                format!("The {what} of {} planned for {} did not run, because Dumpsure or this computer was off.", d.database, iso(slot)),
+                                format!("The {what} of {} planned for {} did not run, because Dumpsure or this computer was off.", d.label(), iso(slot)),
                                 format!("Nothing right now: Dumpsure {does} it now instead. If this repeats, pick a time when the computer is on."),
                             ),
                         )?;
@@ -258,7 +270,7 @@ impl App {
         if job == Job::Test {
             let o = restore::Options { container: d.container.clone(), database: d.database.clone(), keep_free: self.keep_free, limit: self.limit };
             restore::run(&store, &o, &mut |s| self.step(id, s))
-                .inspect_err(|p| self.tell(&store, "test-failed", &format!("{}: the restore test failed", d.database), p))?;
+                .inspect_err(|p| self.tell(&store, "test-failed", &format!("{}: the restore test failed", d.label()), p))?;
             self.tidy(&store, &d);
             return Ok(());
         }
@@ -279,13 +291,13 @@ impl App {
             // Some problems, like a stopped container, come before the backup is
             // noted down. They must show on the status screen too.
             if store.last_try(&d.container, &d.database)?.map(|b| b.id) == before {
-                let row = store.begin(&d.container, &d.database, d.user.as_deref(), Path::new(""), now())?;
+                let row = store.begin(d.kind, &d.container, &d.database, d.user.as_deref(), Path::new(""), now())?;
                 store.failed(row, "failed", now(), p)?;
             }
-            self.tell(&store, "backup-failed", &format!("{} was not backed up", d.database), p);
+            self.tell(&store, "backup-failed", &format!("{} was not backed up", d.label()), p);
         }
         if let Some(w) = result?.warning {
-            self.tell(&store, "warning", &format!("{}: check your database", d.database), &problem(w, "Your older backups are kept."));
+            self.tell(&store, "warning", &format!("{}: please check this", d.label()), &problem(w, "Your older backups are kept."));
         }
         self.step(id, "Removing old backups");
         self.tidy(&store, &d);
@@ -427,17 +439,18 @@ impl App {
                 ok
             }
             (false, "/api/containers") => {
-                let all: Vec<Value> = postgres::containers()?.iter().map(|c| json!({"name": c.name, "image": c.image})).collect();
-                Ok((200, json!({"containers": all, "folder": default_folder(&self.data), "bucket": lock(&self.store).bucket()?.map(|b| b.path())})))
+                let all: Vec<Value> = docker::containers()?.iter().map(|c| json!({"name": c.name, "image": c.image, "type": c.kind.name()})).collect();
+                let volumes: Vec<Value> = files::volumes()?.iter().map(|v| json!({"name": v.name, "used_by": v.used_by, "database": v.database})).collect();
+                Ok((200, json!({"containers": all, "volumes": volumes, "volume": files::VOLUME, "disk": files::FOLDER, "folder": default_folder(&self.data), "bucket": lock(&self.store).bucket()?.map(|b| b.path())})))
             }
             (true, "/api/find") => {
                 let f: Form = parse(&body)?;
-                let c = postgres::container(&f.container)?;
-                let d = Protected { id: 0, container: f.container, database: "postgres".into(), user: f.user, folder: String::new(), fresh: None, added: 0 };
+                let c = docker::container(&f.container)?;
+                let d = Protected { id: 0, container: f.container, database: c.kind.lobby().into(), user: f.user, folder: String::new(), fresh: None, added: 0, kind: c.kind };
                 let mut session = target(&d, c, f.password, 30).session("dumpsure-find")?;
                 let mut names = session.databases()?;
                 // This one comes with every PostgreSQL and is usually empty.
-                if !session.has_tables()? {
+                if d.kind == Kind::Postgresql && !session.has_tables()? {
                     names.retain(|n| n != "postgres");
                 }
                 Ok((200, json!({"databases": names})))
@@ -446,7 +459,7 @@ impl App {
             (true, "/api/databases/remove") => {
                 let id = parse::<Id>(&body)?.id;
                 if lock(&self.jobs).contains_key(&id) {
-                    return Err(problem("Dumpsure is busy with this database right now.", "Wait for it to finish, then remove it."));
+                    return Err(problem("Dumpsure is busy with this backup right now.", "Wait for it to finish, then remove it."));
                 }
                 let store = lock(&self.store);
                 store.unprotect(id)?;
@@ -467,7 +480,7 @@ impl App {
                     let store = lock(&self.store);
                     (store.database(id)?.ok_or_else(gone)?, store.secret(&id.to_string())?)
                 };
-                let c = postgres::container(&d.container)?;
+                let c = docker::container(&d.container)?;
                 let all = target(&d, c, password, 30).session("dumpsure-find")?.time_columns()?;
                 Ok((200, json!({"columns": all})))
             }
@@ -586,8 +599,13 @@ impl App {
         if bucket.is_none() && !folder.is_absolute() {
             return Err(problem("The folder must be a full path.", format!("Start it with /, for example {}.", default_folder(&self.data))));
         }
-        let c = postgres::container(&f.container)?;
-        let mut d = Protected { id: 0, container: c.name.clone(), database: f.database, user: f.user.filter(|u| !u.is_empty()), folder: folder.to_string_lossy().into_owned(), fresh: None, added: 0 };
+        let c = docker::container(&f.container)?;
+        let database = if c.kind == Kind::Files {
+            files::check(&c.name, &f.database, bucket.is_none().then_some(folder.as_path()))?
+        } else {
+            f.database
+        };
+        let mut d = Protected { id: 0, container: c.name.clone(), database, user: f.user.filter(|u| !u.is_empty()), folder: folder.to_string_lossy().into_owned(), fresh: None, added: 0, kind: c.kind };
         let old = {
             let store = lock(&self.store);
             let old = store.databases()?.into_iter().find(|o| o.container == d.container && o.database == d.database);
@@ -596,8 +614,12 @@ impl App {
         // No password in the form means "keep the one you have".
         let password = f.password.filter(|p| !p.is_empty()).or(old);
         let known = lock(&self.store).databases()?.iter().any(|o| o.container == d.container && o.database == d.database);
-        if !target(&d, c, password.clone(), 30).session("dumpsure-check")?.has_tables()? && !known {
-            return Err(postgres::no_tables(&d.database));
+        if c.kind != Kind::Files {
+            let mut session = target(&d, c, password.clone(), 30).session("dumpsure-check")?;
+            d.kind = d.kind.exactly(&session.version()?);
+            if !session.has_tables()? && !known {
+                return Err(db::no_tables(d.kind, &d.container, &d.database));
+            }
         }
         if bucket.is_none() {
             std::fs::create_dir_all(&folder).map_err(|e| file_problem("create", &folder, &e))?;
@@ -607,7 +629,7 @@ impl App {
         }
 
         let store = lock(&self.store);
-        d.id = store.protect(&d.container, &d.database, d.user.as_deref(), &d.folder)?;
+        d.id = store.protect(d.kind, &d.container, &d.database, d.user.as_deref(), &d.folder)?;
         store.set_secret(&d.id.to_string(), password.as_deref())?;
         Ok((200, json!({"id": d.id})))
     }
@@ -665,7 +687,7 @@ impl App {
                 "backup_at": t.backup_started, "latest": good.as_ref().is_some_and(|b| b.id == t.backup),
             }));
             out.push(json!({
-                "id": d.id, "container": d.container, "database": d.database, "user": d.user, "folder": d.folder,
+                "id": d.id, "type": d.kind.name(), "container": d.container, "database": d.database, "user": d.user, "folder": d.folder,
                 "fresh": d.fresh, "proven": proven, "safe": safe,
                 "step": jobs.get(&d.id).map(|j| &j.1),
                 "testing": jobs.get(&d.id).is_some_and(|j| j.0 == Job::Test),
@@ -675,7 +697,7 @@ impl App {
                     // Never call a backup good once its own test has failed.
                     "doubt": failed == Some(b.id),
                     "id": b.id, "at": b.started, "size": size(b.size as u64),
-                    "tables": count(b.tables, "table"), "rows": count(b.rows, "row"), "file": b.file,
+                    "tables": b.kind.holds(b.tables, b.rows)[0], "rows": b.kind.holds(b.tables, b.rows)[1], "file": b.file,
                 })),
             }));
         }
@@ -707,8 +729,8 @@ impl App {
                 *p = (p.0 + 1, p.1 + b.size);
             }
             backups.push(json!({
-                "id": b.id, "container": b.container, "database": b.database, "at": b.started, "status": b.status,
-                "size": size(b.size as u64), "rows": count(b.rows, "row"), "removed": b.removed > 0,
+                "id": b.id, "type": b.kind.name(), "container": b.container, "database": b.database, "at": b.started, "status": b.status,
+                "size": size(b.size as u64), "rows": b.kind.holds(b.tables, b.rows).join(", "), "removed": b.removed > 0,
                 "there": kept && there(&b.file), "tested": store.test_of(b.id)?.map(|t| t.status == "ok"),
                 "name": b.file.rsplit('/').next(), "sha256": b.sha256, "what": why(&b.error),
             }));
@@ -731,6 +753,8 @@ impl App {
         Ok((200, json!({
             "plan": store.plan()?.unwrap_or_default(), "alerts": store.channels()?, "smtp": store.secret("smtp")?.is_some(),
             "bucket": store.bucket()?, "version": env!("CARGO_PKG_VERSION"),
+            "program": std::env::current_exe().and_then(std::fs::metadata).map(|m| size(m.len())).ok(),
+            "memory": memory().map(size), "started_in": format!("{:.2} s", self.started_in.as_secs_f32().max(0.01)),
         })))
     }
 
@@ -799,7 +823,7 @@ fn there(file: &str) -> bool {
 }
 
 fn gone() -> Problem {
-    problem("That database is no longer in the list.", "Reload the page.")
+    problem("That is no longer in the list.", "Reload the page.")
 }
 
 #[derive(Deserialize)]

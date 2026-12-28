@@ -3,14 +3,17 @@
 
 use crate::{
     backup::{fingerprint, with, Manifest},
-    place,
-    postgres::{docker, remove_scratch, Scratch, Table},
+    db::{self, Kind, Table},
+    docker::{docker, remove_scratch, Scratch},
+    files, place,
     store::{Backup, Fresh, Store, Test},
     util::*,
 };
+use flate2::read::GzDecoder;
 use std::{
     collections::BTreeMap,
     fs::{self, File},
+    io::{Seek, SeekFrom},
     path::Path,
     sync::atomic::{AtomicBool, Ordering::SeqCst},
     time::{Duration, Instant},
@@ -71,10 +74,10 @@ pub fn run(store: &Store, o: &Options, say: &mut dyn FnMut(&str)) -> Res<Test> {
     store.test_of(b.id)?.ok_or_else(|| problem("The test result was not saved.", "Test again."))
 }
 
-/// An image on this computer that can run the backup's PostgreSQL version, and
+/// An image on this computer that can run the backup's version, and
 /// the folders it keeps data in. Never downloads anything.
 fn image(m: &Manifest) -> Res<(String, Vec<String>)> {
-    let plain = format!("postgres:{}", major(&m.postgres_version));
+    let plain = m.kind.image(&m.version);
     for name in [&m.image_id, &m.image, &plain] {
         if name.is_empty() || name.starts_with('-') {
             continue;
@@ -88,10 +91,6 @@ fn image(m: &Manifest) -> Res<(String, Vec<String>)> {
         format!("The restore test needs the Docker image {}, which is not on this computer.", m.image),
         format!("Run `docker pull {}`, then test again.", m.image),
     ))
-}
-
-fn major(version: &str) -> &str {
-    version.split(|c: char| !c.is_ascii_digit()).next().unwrap_or("")
 }
 
 fn check(store: &Store, o: &Options, b: &Backup, fresh: Option<&Fresh>, id: i64, say: &mut dyn FnMut(&str)) -> Res<String> {
@@ -137,12 +136,16 @@ fn check(store: &Store, o: &Options, b: &Backup, fresh: Option<&Fresh>, id: i64,
         return Err(problem("The backup file was changed or damaged after it was saved: its checksum is wrong.", AGAIN));
     }
 
-    let (image, volumes) = image(&m)?;
     let root = docker(&["info", "--format", "{{.DockerRootDir}}"])?;
     let root = Path::new(root.trim());
     let room = || free_space(root).map_err(|e| file_problem("check free space in", root, &e));
-    // The restored copy, plus room for PostgreSQL's own working files.
-    let need = m.database_bytes.saturating_add(m.database_bytes / 5).saturating_add(300_000_000).saturating_add(o.keep_free);
+    // The restored copy, plus room for the database's own working files.
+    let need = m.database_bytes.saturating_add(m.database_bytes / 5).saturating_add(match m.kind {
+        Kind::Postgresql => 300_000_000,
+        Kind::Files => 0,
+        Kind::Redis => 100_000_000,
+        _ => 600_000_000,
+    }).saturating_add(o.keep_free);
     let space = room()?;
     if space < need {
         return Err(problem(
@@ -151,10 +154,40 @@ fn check(store: &Store, o: &Options, b: &Backup, fresh: Option<&Fresh>, id: i64,
         ));
     }
 
-    say("Starting a temporary database");
     let owner = store.owner()?;
+    if let Some(before) = &m.files {
+        store.set("leftovers", Some("1"))?;
+        say("Restoring into a temporary volume");
+        file.seek(SeekFrom::Start(0)).map_err(|e| file_problem("read", path, &e))?;
+        let name = files::helper_name(&owner, "test", id);
+        let kill = || {
+            let _ = docker(&["kill", &name]);
+        };
+        let job = || {
+            let after = files::unpack(&owner, id, &mut GzDecoder::new(&mut file), o.limit)?;
+            say("Comparing every file");
+            files::compare(before, &after).map_or(Ok(after), Err)
+        };
+        let after = guarded(&room, o, end, &kill, &|| true, job)?;
+        let mut note = format!("{} {}, {}.", count(after.files, "file"), if after.files == 1 { "matches" } else { "match" }, size(after.bytes));
+        if after.sqlite > 0 {
+            note += &format!(" {} {} healthy.", count(after.sqlite, "SQLite database"), if after.sqlite == 1 { "is" } else { "are" });
+        }
+        return Ok(note);
+    }
+
+    let (image, volumes) = image(&m)?;
+    say("Starting a temporary database");
     store.set("leftovers", Some("1"))?;
-    let scratch = Scratch::create(&owner, id, &image, &volumes)?;
+    let scratch = db::scratch(&m, &owner, id, &image, &volumes)?;
+    guarded(&room, o, end, &|| scratch.kill(), &|| scratch.running(), || restore(&scratch, &mut file, &m, b, fresh, end, say))
+}
+
+/// Runs a restore, and stops it before it fills the disk.
+fn guarded<T>(
+    room: &(dyn Fn() -> Res<u64> + Sync), o: &Options, end: Instant, kill: &(dyn Fn() + Sync), alive: &dyn Fn() -> bool,
+    job: impl FnOnce() -> Res<T>,
+) -> Res<T> {
     let (done, full) = (AtomicBool::new(false), AtomicBool::new(false));
     let (result, running) = std::thread::scope(|s| {
         // Docker cannot cap a container's disk use here, so watch it ourselves.
@@ -162,15 +195,15 @@ fn check(store: &Store, o: &Options, b: &Backup, fresh: Option<&Fresh>, id: i64,
             while !done.load(SeqCst) {
                 if room().is_ok_and(|r| r < o.keep_free) {
                     full.store(true, SeqCst);
-                    scratch.kill();
+                    kill();
                     return;
                 }
                 std::thread::sleep(Duration::from_millis(250));
             }
         });
-        let r = restore(&scratch, &mut file, &m, b, fresh, end, say);
+        let r = job();
         done.store(true, SeqCst);
-        (r, scratch.running())
+        (r, alive())
     });
     if full.load(SeqCst) {
         return Err(problem(
@@ -205,41 +238,57 @@ fn restore(
     // At least one second, so that a passed deadline still ends in a clean failure.
     let left = || end.saturating_duration_since(Instant::now()).as_secs().max(1);
     let start = Instant::now();
-    while !scratch.ready()? {
+    while !db::ready(scratch)? {
         if Instant::now() >= end || start.elapsed() > Duration::from_secs(180) {
             return Err(problem("The temporary database did not start in time.", "Check that this computer is not overloaded, then test again."));
         }
         std::thread::sleep(Duration::from_millis(250));
     }
-    let version = scratch.target("postgres", left()).session("dumpsure-restore")?.ask("show server_version")?;
-    if major(&version) != major(&m.postgres_version) {
-        return Err(problem(
-            format!("The backup came from PostgreSQL {}, but the image {} now holds version {}.", major(&m.postgres_version), m.image, major(&version)),
-            format!("Run `docker pull postgres:{}`, then test again.", major(&m.postgres_version)),
-        ));
+    let same = |version: String| {
+        let (was, is) = (m.kind.series(&m.version), m.kind.series(&version));
+        if was == is && m.kind.exactly(&version) == m.kind {
+            return Ok(());
+        }
+        Err(problem(
+            format!("The backup came from {} {was}, but the image {} now holds {} {is}.", m.kind.name(), m.image, m.kind.exactly(&version).name()),
+            format!("Run `docker pull {}`, then test again.", m.kind.image(&m.version)),
+        ))
+    };
+    if m.kind != Kind::Redis {
+        same(scratch.target(m.kind.lobby(), left()).session("dumpsure-restore")?.version()?)?;
     }
 
     say("Restoring the backup");
-    use std::io::{Seek, SeekFrom};
     file.seek(SeekFrom::Start(0)).map_err(|e| file_problem("read", Path::new(&b.file), &e))?;
-    scratch.create_roles(&m.roles, left())?;
-    scratch
-        .restore(file, &m.database, left())
-        .map_err(|p| problem(format!("The backup did not restore. {}", p.what), AGAIN))?;
+    let done = if m.kind == Kind::Postgresql {
+        db::restore(scratch, file, m, left())
+    } else {
+        db::restore(scratch, &mut GzDecoder::new(file), m, left())
+    };
+    done.map_err(|p| problem(format!("The backup did not restore. {}", p.what), AGAIN))?;
 
-    say("Comparing tables and rows");
+    let (table, row) = m.kind.words();
+    say(&format!("Comparing {table}s and {row}s"));
     let mut session = scratch.target(&m.database, left()).session("dumpsure-restore")?;
-    let differences = compare(&m.tables, &session.tables()?);
+    if m.kind == Kind::Redis {
+        same(session.version()?)?;
+    }
+    let back = session.tables()?;
+    if m.row_counts != "exact" {
+        let keys: i64 = back.iter().map(|t| t.rows).sum();
+        return Ok(format!("Redis loaded all of it, {}. The count could not be compared, because it holds a new type of value.", count(keys, row)));
+    }
+    let differences = compare(m.kind, &m.tables, &back);
     if !differences.is_empty() {
         let more = differences.len().saturating_sub(3);
         let mut text = differences.into_iter().take(3).collect::<Vec<_>>().join(" ");
         if more > 0 {
-            text += &format!(" And {} with problems.", count(more as i64, "more table"));
+            text += &format!(" And {} with problems.", count(more as i64, &format!("more {table}")));
         }
         return Err(problem(format!("The restored copy is not complete. {text}"), AGAIN));
     }
     let rows: i64 = m.tables.iter().map(|t| t.rows).sum();
-    let mut note = format!("{} and {} match.", count(m.tables.len() as i64, "table"), count(rows, "row"));
+    let mut note = format!("{} and {} match.", count(m.tables.len() as i64, table), count(rows, row));
 
     if let Some(f) = fresh {
         let check = "Check that your app is still saving data, and that this is the right database.";
@@ -274,14 +323,15 @@ fn age(hours: i64) -> String {
 }
 
 /// What is missing or different after restoring, in plain words.
-fn compare(before: &[Table], after: &[Table]) -> Vec<String> {
+fn compare(kind: Kind, before: &[Table], after: &[Table]) -> Vec<String> {
+    let (table, row) = kind.words();
     let found: BTreeMap<_, _> = after.iter().map(|t| ((&t.schema, &t.name), t.rows)).collect();
     before
         .iter()
         .filter_map(|t| match found.get(&(&t.schema, &t.name)) {
-            None => Some(format!("The table {}.{} is missing.", t.schema, t.name)),
+            None => Some(format!("The {table} {} is missing.", t.label())),
             Some(n) if *n != t.rows => {
-                Some(format!("The table {}.{} has {}, but should have {}.", t.schema, t.name, count(*n, "row"), count(t.rows, "row")))
+                Some(format!("The {table} {} has {}, but should have {}.", t.label(), count(*n, row), count(t.rows, row)))
             }
             _ => None,
         })
@@ -298,15 +348,13 @@ mod tests {
 
     #[test]
     fn finds_every_difference() {
-        assert!(compare(&[t("a", 1)], &[t("a", 1), t("extra", 9)]).is_empty());
-        let d = compare(&[t("a", 1), t("b", 2), t("c", 3)], &[t("a", 1), t("b", 1)]);
+        assert!(compare(Kind::Postgresql, &[t("a", 1)], &[t("a", 1), t("extra", 9)]).is_empty());
+        let d = compare(Kind::Postgresql, &[t("a", 1), t("b", 2), t("c", 3)], &[t("a", 1), t("b", 1)]);
         assert_eq!(d, ["The table public.b has 1 row, but should have 2 rows.", "The table public.c is missing."]);
     }
 
     #[test]
-    fn versions() {
-        assert_eq!(major("15.19 (Debian 15.19-1.pgdg13+2)"), "15");
-        assert_eq!(major("18beta1"), "18");
+    fn ages() {
         assert_eq!((age(0), age(1), age(50)), ("less than an hour".into(), "1 hour".into(), "2 days".into()));
     }
 }

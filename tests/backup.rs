@@ -226,7 +226,7 @@ fn passwords(l: &Lab) {
 fn wrong_places(l: &Lab) {
     fails(&l.backup("wrong", "main", "empty", &[]).output().unwrap(), "has no tables");
     fails(&l.backup("wrong", "main", "nosuch", &[]).output().unwrap(), "does not exist");
-    fails(&l.backup("wrong", "missing", "shop", &[]).output().unwrap(), "No running PostgreSQL container");
+    fails(&l.backup("wrong", "missing", "shop", &[]).output().unwrap(), "No running database container");
     fails(&l.backup("wrong", "main", "shop", &["--keep-free", "99999999"]).output().unwrap(), "Not enough disk space");
     assert!(l.files("wrong", "main").is_empty());
     assert_eq!(l.list("wrong").matches("FAILED").count(), 3);

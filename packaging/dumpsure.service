@@ -1,5 +1,5 @@
 [Unit]
-Description=Dumpsure, PostgreSQL backups that are proven to restore
+Description=Dumpsure, backups that are proven to restore
 After=network-online.target docker.service
 Wants=network-online.target
 

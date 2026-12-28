@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Dumpsure: PostgreSQL backups that are proven to restore</title>
-<meta name="description" content="Free, open source PostgreSQL backups for Docker. Dumpsure backs up every night, then restores the newest backup for real and compares every table and row count.">
+<title>Dumpsure: database, volume and file backups, proven to restore</title>
+<meta name="description" content="Free, open source backups for PostgreSQL, MySQL, MariaDB, MongoDB, Redis, Docker volumes and folders. Dumpsure restores the newest backup for real and compares every table and file.">
 <link rel="canonical" href="https://saikatnjm.github.io/dumpsure/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="PostgreSQL backups that are proven to restore">
-<meta property="og:description" content="Dumpsure restores your backups for real and compares every table. Small, self-hosted, written in Rust.">
+<meta property="og:title" content="Backups that are proven to restore">
+<meta property="og:description" content="PostgreSQL, MySQL, MariaDB, MongoDB, Redis, Docker volumes and folders. Dumpsure restores your backups for real and compares everything. Small, self-hosted, written in Rust.">
 <meta property="og:url" content="https://saikatnjm.github.io/dumpsure/">
 <meta property="og:image" content="https://saikatnjm.github.io/dumpsure/og-image.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="site.css">
 <script src="site.js"></script>
 <script src="signature.js" defer></script>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Dumpsure","description":"PostgreSQL backups that are proven to restore.","applicationCategory":"DeveloperApplication","operatingSystem":"Linux","softwareVersion":"0.1.0","license":"https://www.apache.org/licenses/LICENSE-2.0","url":"https://saikatnjm.github.io/dumpsure/","codeRepository":"https://github.com/saikatnjm/dumpsure","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Dumpsure","description":"Database, Docker volume and folder backups that are proven to restore.","applicationCategory":"DeveloperApplication","operatingSystem":"Linux","softwareVersion":"0.2.0","license":"https://www.apache.org/licenses/LICENSE-2.0","url":"https://saikatnjm.github.io/dumpsure/","codeRepository":"https://github.com/saikatnjm/dumpsure","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 </head>
 <body>
 <svg hidden xmlns="http://www.w3.org/2000/svg">
@@ -36,7 +36,7 @@
 
 <header>
   <a class="brand" href="#top"><img src="icon.svg" alt="" width="30" height="30">Dumpsure</a>
-  <nav aria-label="Main"><a href="#demo">Demo</a><a href="#how">How it works</a><a href="#install">Install</a></nav>
+  <nav aria-label="Main"><a href="#demo">Demo</a><a href="#how">How it works</a><a href="#hood">Under the hood</a><a href="#install">Install</a></nav>
   <div class="themes" role="group" aria-label="Theme">
     <button data-theme-set="system" aria-label="System theme" title="System"><svg><use href="#auto"/></svg></button>
     <button data-theme-set="light" aria-label="Light theme" title="Light"><svg><use href="#sun"/></svg></button>
@@ -47,8 +47,8 @@
 <main id="top">
   <section class="hero">
     <p class="tags"><span>Built in Rust</span><span>Open source</span></p>
-    <h1>PostgreSQL backups, proven to restore</h1>
-    <p class="lead">Dumpsure backs up your Docker databases every night. Every week it restores the newest backup for real and compares every table.</p>
+    <h1>Backups, proven to restore</h1>
+    <p class="lead">Dumpsure backs up PostgreSQL, MySQL, MariaDB, MongoDB, Redis, Docker volumes and folders every night. Every week it restores the newest backup for real and compares everything.</p>
     <p class="actions"><a class="button main" href="#install">Install</a><a class="button" href="https://github.com/saikatnjm/dumpsure"><svg><use href="#star"/></svg>Star on GitHub</a></p>
   </section>
 
@@ -62,8 +62,8 @@
     <p class="lead">So each restore test does the whole thing, then cleans up after itself.</p>
     <ol class="steps">
       <li><span>1</span><h3>Checks the file</h3><p>It fetches the stored backup, from your disk or your bucket, and checks that not one byte changed.</p></li>
-      <li><span>2</span><h3>Restores it</h3><p>Into a temporary PostgreSQL container with no network, using the same image as your own.</p></li>
-      <li><span>3</span><h3>Compares it</h3><p>Every table and row count must match the numbers taken in the same moment as the backup.</p></li>
+      <li><span>2</span><h3>Restores it</h3><p>Into a temporary container with no network. A database goes into the same image as your own.</p></li>
+      <li><span>3</span><h3>Compares it</h3><p>Every table, row and key count must match. For files, every byte, owner and permission.</p></li>
     </ol>
     <div class="proof" role="img" aria-label="Example: orders, customers and payments have the same number of rows in the backup and in the restored copy">
       <div class="r top"><span>Table</span><span>Backup</span><span>Restored</span><i></i></div>
@@ -80,33 +80,52 @@
       <li><svg><use href="#box"/></svg><h3>Keeps the right ones</h3><p>7 days, 4 weeks and 6 months. The last proven backup is never removed.</p></li>
       <li><svg><use href="#bell"/></svg><h3>Tells you</h3><p>By email or webhook when a backup or test fails, or never ran.</p></li>
       <li><svg><use href="#disk"/></svg><h3>Your storage</h3><p>A folder on your server, or any S3-compatible bucket.</p></li>
-      <li><svg><use href="#lock"/></svg><h3>Only reads</h3><p>Your running database is never changed, stopped or restored into.</p></li>
-      <li><svg><use href="#out"/></svg><h3>No lock-in</h3><p>Backups are normal pg_dump files. You can restore them without Dumpsure.</p></li>
+      <li><svg><use href="#lock"/></svg><h3>Only reads</h3><p>Your running databases and your files are never changed.</p></li>
+      <li><svg><use href="#out"/></svg><h3>No lock-in</h3><p>Backups are normal pg_dump, mysqldump, mongodump, Redis or .tar.gz files. You can restore them without Dumpsure.</p></li>
     </ul>
   </section>
 
-  <section class="light">
-    <h2>Easy on your server</h2>
+  <section id="hood" class="light">
+    <h2>Under the hood</h2>
+    <p class="lead">One small program. No separate database, no runtime, nothing else to look after.</p>
     <dl>
-      <div><dt>for the whole program</dt><dd>2.4 MB</dd></div>
-      <div><dt>of memory while it waits</dt><dd>About 5 MB</dd></div>
-      <div><dt>to start</dt><dd>0.1 seconds</dd></div>
+      <div><dt>for the whole program</dt><dd>2.6 MB</dd></div>
+      <div><dt>of memory while it waits</dt><dd>4.9 MB</dd></div>
+      <div><dt>to start</dt><dd>Under 0.1 s</dd></div>
     </dl>
-    <p class="soft">Version 0.1.0, measured on a laptop with Linux. Backups and tests use more while they run.</p>
+    <ul class="cards parts">
+      <li><h3>Rust</h3><p>One program with its own small web server. The page is plain JavaScript, with no framework.</p></li>
+      <li><h3>SQLite</h3><p>History, schedule and settings are one file, built in.</p></li>
+      <li><h3>Your database's own tools</h3><p>pg_dump, mysqldump, mongodump and redis-cli run inside your container, so versions always match.</p></li>
+      <li><h3>Safe SQLite copies</h3><p>A SQLite database found among your files is copied through SQLite itself, so it is whole even while your app writes to it.</p></li>
+    </ul>
+    <div class="scroll"><table>
+      <caption>How fast? About 1 GB of each</caption>
+      <thead><tr><th scope="col">What</th><th scope="col">Back up</th><th scope="col">Restore test</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">PostgreSQL 15</th><td>32 s</td><td>55 s</td></tr>
+        <tr><th scope="row">MySQL 8.4</th><td>41 s</td><td>2 min 41 s</td></tr>
+        <tr><th scope="row">MariaDB 11.8</th><td>39 s</td><td>4 min 35 s</td></tr>
+        <tr><th scope="row">MongoDB 8.0</th><td>1 min 6 s</td><td>4 min 32 s</td></tr>
+        <tr><th scope="row">Redis 7.4</th><td>34 s</td><td>17 s</td></tr>
+        <tr><th scope="row">Docker volume</th><td>23 s</td><td>14 s</td></tr>
+      </tbody>
+    </table></div>
+    <p class="soft">Version 0.2.0 with 5 million rows or documents, 3 million Redis keys, or 5,000 files, measured on a 2019 laptop (Ryzen 5 3500U). Database tests are slower on purpose: they may use only one processor core and 1 GB of memory, so your own apps keep running well.</p>
   </section>
 
   <section id="install">
     <h2>Install</h2>
     <p class="lead">You need Linux with systemd, Docker and <code>curl</code>. For S3 buckets, also <a href="https://rclone.org/install/">rclone</a>.</p>
     <div class="code"><pre tabindex="0">curl -fsSL https://saikatnjm.github.io/dumpsure/install.sh | sh</pre><button class="copy">Copy</button></div>
-    <p>It prints a setup code. Open <code>http://127.0.0.1:7432</code>, enter the code, and pick your first database. Run the same line again to update.</p>
+    <p>It prints a setup code. Open <code>http://127.0.0.1:7432</code>, enter the code, and add your first backup. Run the same line again to update.</p>
     <h3>Or download it</h3>
     <p class="actions left"><a class="button" href="https://github.com/saikatnjm/dumpsure/releases/latest/download/dumpsure-linux-x86_64.tar.gz"><svg><use href="#out"/></svg>Linux x86_64</a><a class="button" href="https://github.com/saikatnjm/dumpsure/releases/latest/download/dumpsure-linux-aarch64.tar.gz"><svg><use href="#out"/></svg>Linux ARM</a></p>
     <p class="soft">1.2 MB each. Unpack it, then run <code>sudo sh install.sh</code>, or <code>./dumpsure serve</code> to only try it. <a href="https://github.com/saikatnjm/dumpsure#install">Build it from source</a></p>
     <h3>Good to know</h3>
     <ul class="know">
-      <li>This is a first version. Try it on data you can lose before you rely on it.</li>
-      <li>It works with PostgreSQL in Docker. Other databases are not supported.</li>
+      <li>This is an early version. Try it on data you can lose before you rely on it.</li>
+      <li>It works with PostgreSQL, MySQL, MariaDB, MongoDB and Redis in Docker, Docker volumes, and folders. MongoDB collections can be moments apart, because its own tool copies them one at a time.</li>
       <li>Backups are not encrypted, and database users are not part of them.</li>
       <li>It needs access to Docker, so the service runs as root. Its page is open to your own computer only, and asks for a password.</li>
     </ul>

@@ -20,7 +20,7 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - name: Get what the tests use
         run: |
-          docker pull -q postgres:15
+          for i in postgres:15 mysql:8.4 mariadb:11.8 mongo:8.0 redis:7; do docker pull -q $i; done
           curl -fsSLo /tmp/rclone.deb https://downloads.rclone.org/v1.76.1/rclone-v1.76.1-linux-amd64.deb
           sudo dpkg -i /tmp/rclone.deb
           # The full-disk test makes a tiny disk of its own, which Ubuntu blocks by default.

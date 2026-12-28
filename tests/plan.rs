@@ -246,7 +246,7 @@ fn schedule_alerts_and_retention() {
     wait("email trouble is shown", 10, || s.get("/api/status").1["alert_problem"]["what"].as_str().is_some_and(|w| w.starts_with("Email")));
     both["port"] = json!(port);
     s.post("/api/settings/alerts", both);
-    assert!(decoded(&next(&letters, "email, second try")).contains("No running PostgreSQL container"));
+    assert!(decoded(&next(&letters, "email, second try")).contains("No running database container"));
     assert!(got.recv_timeout(Duration::from_secs(2)).is_err(), "the webhook was told twice");
 }
 

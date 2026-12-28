@@ -2,6 +2,7 @@
 
 use crate::{
     alerts::Channels,
+    db::Kind,
     place::Bucket,
     plan::Plan,
     util::{file_problem, now, problem, Problem, Res},
@@ -40,6 +41,7 @@ pub struct Backup {
     /// 0 kept, 1 being removed, 2 removed because it was old.
     pub removed: i64,
     pub version: Option<String>,
+    pub kind: Kind,
 }
 
 pub struct Alert {
@@ -62,6 +64,14 @@ pub struct Protected {
     pub folder: String,
     pub fresh: Option<Fresh>,
     pub added: i64,
+    pub kind: Kind,
+}
+
+impl Protected {
+    /// What people call it. Redis has one backup of everything, so its container says more.
+    pub fn label(&self) -> &str {
+        if self.kind == Kind::Redis { &self.container } else { &self.database }
+    }
 }
 
 /// "The newest row in this table should be at most this many hours older than the backup."
@@ -95,10 +105,10 @@ fn read_test(r: &Row) -> rusqlite::Result<Test> {
 
 fn read_protected(r: &Row) -> rusqlite::Result<Protected> {
     Ok(Protected { id: r.get(0)?, container: r.get(1)?, database: r.get(2)?, user: r.get(3)?, folder: r.get(4)?,
-        fresh: r.get::<_, Option<String>>(5)?.and_then(|f| serde_json::from_str(&f).ok()), added: r.get(6)? })
+        fresh: r.get::<_, Option<String>>(5)?.and_then(|f| serde_json::from_str(&f).ok()), added: r.get(6)?, kind: Kind::from_id(&r.get::<_, String>(7)?) })
 }
 
-const COLS: &str = "id,container,db,user,file,status,started,size,tables,rows,warning,error,sha256,removed,version";
+const COLS: &str = "id,container,db,user,file,status,started,size,tables,rows,warning,error,sha256,removed,version,kind";
 
 fn read(r: &Row) -> rusqlite::Result<Backup> {
     Ok(Backup {
@@ -117,6 +127,7 @@ fn read(r: &Row) -> rusqlite::Result<Backup> {
         sha256: r.get(12)?,
         removed: r.get(13)?,
         version: r.get(14)?,
+        kind: Kind::from_id(&r.get::<_, String>(15)?),
     })
 }
 
@@ -176,6 +187,8 @@ impl Store {
             ("databases", "added", "integer not null default 0"),
             ("backups", "removed", "integer not null default 0"),
             ("backups", "version", "text"),
+            ("databases", "kind", "text not null default 'postgresql'"),
+            ("backups", "kind", "text not null default 'postgresql'"),
         ] {
             let has: bool = db
                 .query_row("select exists(select 1 from pragma_table_info(?) where name=?)", [table, column], |r| r.get(0))
@@ -184,7 +197,7 @@ impl Store {
                 db.execute_batch(&format!("alter table {table} add column {column} {kind}")).map_err(bad)?;
             }
         }
-        db.execute_batch("pragma user_version=4").map_err(bad)?;
+        db.execute_batch("pragma user_version=5").map_err(bad)?;
         Ok(Store { db, dir: dir.into() })
     }
 
@@ -197,11 +210,11 @@ impl Store {
         Ok(got.then_some(Lock(f)))
     }
 
-    pub fn begin(&self, container: &str, db: &str, user: Option<&str>, file: &Path, started: i64) -> Res<i64> {
+    pub fn begin(&self, kind: Kind, container: &str, db: &str, user: Option<&str>, file: &Path, started: i64) -> Res<i64> {
         self.db
             .execute(
-                "insert into backups(container,db,user,file,status,started) values(?,?,?,?,'running',?)",
-                params![container, db, user, file.to_string_lossy(), started],
+                "insert into backups(container,db,user,file,status,started,kind) values(?,?,?,?,'running',?,?)",
+                params![container, db, user, file.to_string_lossy(), started, kind.id()],
             )
             .map_err(bad)?;
         Ok(self.db.last_insert_rowid())
@@ -253,7 +266,7 @@ impl Store {
     pub fn databases(&self) -> Res<Vec<Protected>> {
         let mut q = self
             .db
-            .prepare("select id,container,db,user,folder,fresh,added from databases order by db,container")
+            .prepare("select id,container,db,user,folder,fresh,added,kind from databases order by db,container")
             .map_err(bad)?;
         let rows = q.query_map([], read_protected).map_err(bad)?.collect::<Result<_, _>>();
         rows.map_err(bad)
@@ -264,13 +277,13 @@ impl Store {
     }
 
     /// Adds a database, or changes how an already protected one is backed up.
-    pub fn protect(&self, container: &str, db: &str, user: Option<&str>, folder: &str) -> Res<i64> {
+    pub fn protect(&self, kind: Kind, container: &str, db: &str, user: Option<&str>, folder: &str) -> Res<i64> {
         self.db
             .query_row(
-                "insert into databases(container,db,user,folder,added) values(?,?,?,?,?)
-                 on conflict(container,db) do update set user=excluded.user,folder=excluded.folder
+                "insert into databases(container,db,user,folder,added,kind) values(?,?,?,?,?,?)
+                 on conflict(container,db) do update set user=excluded.user,folder=excluded.folder,kind=excluded.kind
                  returning id",
-                params![container, db, user, folder, now()],
+                params![container, db, user, folder, now(), kind.id()],
                 |r| r.get(0),
             )
             .map_err(bad)

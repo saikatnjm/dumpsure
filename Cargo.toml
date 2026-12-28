@@ -1,19 +1,21 @@
 [package]
 name = "dumpsure"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
-description = "Simple PostgreSQL backups that prove they restore"
+description = "Simple PostgreSQL, MySQL and MariaDB backups that prove they restore"
 license = "Apache-2.0"
 repository = "https://github.com/saikatnjm/dumpsure"
 publish = false
 
 [dependencies]
 argon2 = "0.6.0"
+flate2 = "1.1.11"
 libc = "0.2.192"
-rusqlite = { version = "0.44.0", features = ["bundled"] }
+rusqlite = { version = "0.44.0", features = ["bundled", "backup"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
+tar = { version = "0.4.47", default-features = false }
 tiny_http = { version = "0.12.0", default-features = false }
 
 [profile.release]
@@ -22,3 +24,9 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# Small everywhere, except where a backup spends its time.
+[profile.release.package.miniz_oxide]
+opt-level = 3
+[profile.release.package.sha2]
+opt-level = 3

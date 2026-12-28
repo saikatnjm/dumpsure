@@ -164,9 +164,40 @@ fn login_and_back_up() {
     docker(&["kill", &s.db]);
     s.post("/api/backup", json!({"id": id}));
     let d = s.settled();
-    assert!(d["problem"]["what"].as_str().unwrap().contains("No running PostgreSQL container"), "{d}");
+    assert!(d["problem"]["what"].as_str().unwrap().contains("No running database container"), "{d}");
     assert_eq!(d["problem"]["test"], false, "the page would offer the wrong button");
     assert!(!d["good"].is_null());
+
+    // A folder works the same way, and mistakes are caught before saving.
+    let site = s.dir.join("website");
+    fs::create_dir_all(&site).unwrap();
+    let files = |path: &str, to: &str| json!({"container": "a folder", "database": path, "folder": to});
+    let path = site.to_str().unwrap();
+    says(&s.post("/api/databases", files("website", folder)), 400, "full path");
+    says(&s.post("/api/databases", files(path, folder)), 400, "has no files in it");
+    fs::write(site.join("index.html"), "hello").unwrap();
+    says(&s.post("/api/databases", files(path, site.join("in").to_str().unwrap())), 400, "inside the folder that is being backed up");
+    says(&s.post("/api/databases", json!({"container": "a Docker volume", "database": "ds-no-such", "folder": folder})), 400, "There is no Docker volume");
+    let (code, added) = s.post("/api/databases", files(&format!("{path}/"), folder));
+    assert_eq!(code, 200, "{added}");
+    let one = |s: &Site| {
+        let end = Instant::now() + Duration::from_secs(60);
+        loop {
+            let d = s.get("/api/status").1["databases"].as_array().unwrap().iter().find(|d| d["id"] == added["id"]).unwrap().clone();
+            if d["step"].is_null() {
+                return d;
+            }
+            assert!(Instant::now() < end, "{d}");
+            sleep(Duration::from_millis(100));
+        }
+    };
+    assert_eq!(s.post("/api/backup", json!({"id": added["id"]})).0, 200);
+    let d = one(s);
+    assert_eq!((&d["type"], &d["database"], &d["good"]["tables"], &d["good"]["rows"]), (&json!("Files"), &json!(path), &json!("1 file"), &json!("5 bytes")), "{d}");
+    assert_eq!(s.post("/api/test", json!({"id": added["id"]})).0, 200);
+    let d = one(s);
+    assert!(d["proven"]["note"].as_str().is_some_and(|n| n.starts_with("1 file matches")), "{d}");
+    assert_eq!(s.post("/api/databases/remove", json!({"id": added["id"]})).0, 200);
 
     // Removing keeps the files. Logging out ends the session. Guessing is slowed down.
     assert_eq!(s.post("/api/databases/remove", json!({"id": id})).0, 200);
