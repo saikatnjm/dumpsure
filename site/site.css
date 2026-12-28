@@ -39,9 +39,9 @@ section{padding:72px 0}section>.lead{margin-top:14px}
 .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:36px}.cards li{padding:24px;border:1px solid var(--line);border-radius:18px;background:var(--card)}.cards svg{width:26px;height:26px;margin-bottom:12px;color:var(--accent)}
 
 .light{text-align:center}.light dl{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin:36px 0 26px}.light div{display:flex;flex-direction:column-reverse}.light dd{font-size:clamp(30px,4.4vw,46px);font-weight:700;letter-spacing:-.03em;line-height:1.2;color:var(--accent)}.light dt{color:var(--soft)}
-#install{max-width:760px;margin:0 auto}#install>p:not(.lead){margin-top:18px}#install h3{margin-top:40px}
+#install{max-width:760px;margin:0 auto}#install>p:not(.lead){margin-top:18px}.actions.left{justify-content:flex-start}#install h3{margin-top:40px}
 .code{position:relative;margin-top:26px}.code pre{padding:22px;border-radius:16px;background:#221a1f;color:#f1eaee;font:15px/1.75 ui-monospace,"SF Mono",Menlo,Consolas,monospace;overflow-x:auto}:root[data-theme=dark] .code pre{background:#0d0a0c;border:1px solid var(--line)}
-.copy{position:absolute;top:12px;right:12px;padding:6px 13px;border:1px solid #ffffff2e;border-radius:9px;background:#362c32;color:#f1eaee;font-weight:600;font-size:13.5px;line-height:1.4;font-family:inherit;cursor:pointer}.copy:hover{background:#4a3c44}
+.code pre{padding-right:96px}.copy{position:absolute;top:12px;right:12px;padding:6px 13px;border:1px solid #ffffff2e;border-radius:9px;background:#362c32;color:#f1eaee;font-weight:600;font-size:13.5px;line-height:1.4;font-family:inherit;cursor:pointer}.copy:hover{background:#4a3c44}
 .know{margin-top:10px;color:var(--soft)}.know li{position:relative;padding:5px 0 5px 20px}.know li:before{content:"";position:absolute;left:3px;top:16px;width:6px;height:6px;border-radius:50%;background:var(--accent)}
 footer{display:flex;flex-wrap:wrap;justify-content:center;gap:12px 28px;margin-top:40px;padding:34px 20px 44px;border-top:1px solid var(--line);font-size:15px}footer a{color:var(--soft);text-decoration:none}footer a:hover{color:var(--text);text-decoration:underline}
 

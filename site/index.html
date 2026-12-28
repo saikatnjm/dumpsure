@@ -88,7 +88,7 @@
   <section class="light">
     <h2>Easy on your server</h2>
     <dl>
-      <div><dt>to download and run</dt><dd>2.3 MB</dd></div>
+      <div><dt>for the whole program</dt><dd>2.4 MB</dd></div>
       <div><dt>of memory while it waits</dt><dd>About 5 MB</dd></div>
       <div><dt>to start</dt><dd>0.1 seconds</dd></div>
     </dl>
@@ -97,15 +97,12 @@
 
   <section id="install">
     <h2>Install</h2>
-    <p class="lead">You need Linux with systemd, Docker, <code>curl</code> and <a href="https://rustup.rs">Rust</a>. For S3 buckets, also <a href="https://rclone.org/install/">rclone</a>.</p>
-    <!-- install:start -->
-    <div class="code"><pre tabindex="0">git clone https://github.com/saikatnjm/dumpsure.git
-cd dumpsure
-cargo build --release
-cp target/release/dumpsure packaging/
-sudo sh packaging/install.sh</pre><button class="copy">Copy</button></div>
-    <!-- install:end -->
-    <p>It prints a setup code. Open <code>http://127.0.0.1:7432</code>, enter the code, and pick your first database.</p>
+    <p class="lead">You need Linux with systemd, Docker and <code>curl</code>. For S3 buckets, also <a href="https://rclone.org/install/">rclone</a>.</p>
+    <div class="code"><pre tabindex="0">curl -fsSL https://saikatnjm.github.io/dumpsure/install.sh | sh</pre><button class="copy">Copy</button></div>
+    <p>It prints a setup code. Open <code>http://127.0.0.1:7432</code>, enter the code, and pick your first database. Run the same line again to update.</p>
+    <h3>Or download it</h3>
+    <p class="actions left"><a class="button" href="https://github.com/saikatnjm/dumpsure/releases/latest/download/dumpsure-linux-x86_64.tar.gz"><svg><use href="#out"/></svg>Linux x86_64</a><a class="button" href="https://github.com/saikatnjm/dumpsure/releases/latest/download/dumpsure-linux-aarch64.tar.gz"><svg><use href="#out"/></svg>Linux ARM</a></p>
+    <p class="soft">1.2 MB each. Unpack it, then run <code>sudo sh install.sh</code>, or <code>./dumpsure serve</code> to only try it. <a href="https://github.com/saikatnjm/dumpsure#install">Build it from source</a></p>
     <h3>Good to know</h3>
     <ul class="know">
       <li>This is a first version. Try it on data you can lose before you rely on it.</li>
