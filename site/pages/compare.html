@@ -1,0 +1,54 @@
+title: Dumpsure vs Databasus, Duplicati, borgmatic and others
+description: An honest comparison of self-hosted backup tools for Docker databases and files: which ones restore your backups to test them, and where each one is better.
+short: Compare
+heading: How Dumpsure compares
+date: 2026-12-29
+
+<p class="lead">Dumpsure is small and new, and does one thing carefully: it proves that your backups come back. For many needs another tool is the better choice, and this page says which.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Dumpsure compared with six other backup tools"><table>
+<thead><tr><th scope="col">&nbsp;</th><th scope="col" class="us">Dumpsure 0.2</th><th scope="col">Databasus</th><th scope="col">Duplicati</th><th scope="col">borgmatic</th><th scope="col">docker-volume-backup</th><th scope="col">DB Backup</th><th scope="col">PG Back Web</th></tr></thead>
+<tbody>
+<tr><th scope="row">Restores the backup by itself to test it</th><td class="us">Yes, weekly</td><td>Yes, with an extra agent</td><td>A sample of files, through its Console</td><td>Not for databases</td><td>Not mentioned</td><td>Not mentioned</td><td>Not mentioned</td></tr>
+<tr><th scope="row">What that test compares</th><td class="us">Rows of every table, or every file</td><td>Size of the database; lists rows per table</td><td>The sampled files</td><td>Checks archives and a sample of files</td><td>&ndash;</td><td>&ndash;</td><td>&ndash;</td></tr>
+<tr><th scope="row">PostgreSQL</th><td class="us">Yes</td><td>Yes</td><td>In beta</td><td>Yes</td><td>With your own command</td><td>Yes</td><td>Yes</td></tr>
+<tr><th scope="row">MySQL, MariaDB, MongoDB</th><td class="us">Yes</td><td>Yes</td><td>With your own script</td><td>Yes</td><td>With your own command</td><td>Yes</td><td>No</td></tr>
+<tr><th scope="row">Redis</th><td class="us">Yes</td><td>Not mentioned</td><td>With your own script</td><td>Not mentioned</td><td>With your own command</td><td>Yes</td><td>No</td></tr>
+<tr><th scope="row">Folders and volumes</th><td class="us">Yes</td><td>Files over SSH</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Not mentioned</td><td>No</td></tr>
+<tr><th scope="row">Encrypted backups</th><td class="us">No</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+<tr><th scope="row">Saves only what changed</th><td class="us">No</td><td>PostgreSQL 17 and newer</td><td>Yes</td><td>Yes</td><td>Not mentioned</td><td>Paid</td><td>Not mentioned</td></tr>
+<tr><th scope="row">Where backups go</th><td class="us">Folder, S3</td><td>Folder, S3, Azure, SFTP and more</td><td>Folder, S3 and many more</td><td>Folder, SSH; S3 with Borg 2</td><td>Folder, S3, SSH, Dropbox and more</td><td>Folder, S3, WebDAV; more when paid</td><td>Folder, S3</td></tr>
+<tr><th scope="row">Alerts</th><td class="us">Email, webhook</td><td>Email, Slack, Telegram and more</td><td>Email, web address</td><td>Many services</td><td>Email and many services</td><td>With your own hooks</td><td>Webhook</td></tr>
+<tr><th scope="row">Page in the browser</th><td class="us">Yes</td><td>Yes</td><td>Yes</td><td>No, settings file</td><td>No, settings file</td><td>In development</td><td>Yes</td></tr>
+<tr><th scope="row">Several servers</th><td class="us">No</td><td>Yes</td><td>One install each, or its Console</td><td>One install each</td><td>One install each</td><td>Over the network</td><td>Yes</td></tr>
+<tr><th scope="row">Runs as</th><td class="us">One Linux program</td><td>Containers</td><td>Program or container</td><td>Program</td><td>Container</td><td>Container</td><td>Container</td></tr>
+<tr><th scope="row">Written in</th><td class="us">Rust</td><td>Go, TypeScript</td><td>C#</td><td>Python</td><td>Go</td><td>Go</td><td>Go</td></tr>
+<tr><th scope="row">Licence</th><td class="us">Apache-2.0</td><td>Apache-2.0</td><td>MIT, some parts closed</td><td>GPL-3.0</td><td>MPL-2.0</td><td>AGPL-3.0, some parts paid</td><td>AGPL-3.0</td></tr>
+</tbody></table></div>
+<p class="soft">Taken from each project's own pages on 29 December 2026. "Not mentioned" means we did not find it there, not that it is impossible. Tools change quickly, so check before you decide. Something wrong? <a href="https://github.com/saikatnjm/dumpsure/issues">Tell us</a> and we will correct it.</p>
+<h2>Choose another tool if&hellip;</h2>
+<h3><a href="https://github.com/databasus/databasus">Databasus</a></h3>
+<p>You look after databases on several servers, need encryption, or want to go back to any minute in time. It is older and does much more than Dumpsure, and it is the only other one here that says it restores your database backups to test them.</p>
+<h3><a href="https://github.com/duplicati/duplicati">Duplicati</a></h3>
+<p>You mainly back up files, also on Windows or a Mac, and want them encrypted at almost any cloud storage. It saves only what changed, so long histories stay small.</p>
+<h3><a href="https://torsion.org/borgmatic/">borgmatic</a></h3>
+<p>You like settings files and SSH, and have a lot of data that changes little. Borg stores the same piece of data only once, and encrypts it.</p>
+<h3><a href="https://github.com/offen/docker-volume-backup">docker-volume-backup</a></h3>
+<p>You only need Docker volumes, and want the backup to live in your Compose file.</p>
+<h3><a href="https://github.com/tiredofit/docker-db-backup">DB Backup</a></h3>
+<p>You need a database Dumpsure doesn't know, such as Microsoft SQL Server, InfluxDB or CouchDB.</p>
+<h3><a href="https://github.com/eduardolat/pgbackweb">PG Back Web</a></h3>
+<p>You only use PostgreSQL, and want encryption and a simple page for several servers.</p>
+<h2>Choose Dumpsure if&hellip;</h2>
+<ul class="know">
+<li>Your apps run in Docker on one Linux server, with a mix of databases, volumes and folders.</li>
+<li>You want every table and file compared after a test restore, without setting that up.</li>
+<li>You want something light. It is one program of 2.6 MB, using about 5 MB of memory while it waits.</li>
+</ul>
+<h2>What Dumpsure can't do yet</h2>
+<ul class="know">
+<li>Encrypt backups, or save only what changed.</li>
+<li>Back up other servers, or databases that don't run in Docker.</li>
+<li>Go back to any minute in time. You get the state of each backup.</li>
+<li>It is young. Buckets and email are tested only against stand-ins so far, not with a real provider.</li>
+</ul>
+<p class="actions left"><a class="button main" href="./#install">Install Dumpsure</a><a class="button" href="./#demo">Try the demo</a></p>

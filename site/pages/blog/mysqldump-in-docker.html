@@ -1,0 +1,39 @@
+title: mysqldump in Docker: back up and restore MySQL or MariaDB
+description: Use mysqldump or mariadb-dump in a Docker container without putting the password on the command line, restore the file, and check that it is complete.
+short: MySQL and MariaDB in Docker
+heading: How to back up MySQL or MariaDB in Docker
+date: 2026-12-29
+order: 4
+
+<p class="lead">Run <code>mysqldump</code> inside the container. The password is already there, so you never have to type it into a command.</p>
+<p>In the examples the container is called <code>db</code> and the database <code>blog</code>.</p>
+<h2>Back up MySQL</h2>
+<pre>docker exec db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump -u root --single-transaction --routines --events --triggers --hex-blob blog' > blog.sql</pre>
+<p>What the options do:</p>
+<ul class="know">
+<li><code>--single-transaction</code> takes one steady picture of InnoDB tables, without locking your app out. Older MyISAM tables are not covered by it.</li>
+<li><code>--routines --events</code> add stored procedures and scheduled events, which are left out otherwise.</li>
+<li><code>--hex-blob</code> writes binary columns in a form that survives any text handling.</li>
+</ul>
+<p>The single quotes matter: they make the container's shell read the password, not yours. This works if you started the container with <code>MYSQL_ROOT_PASSWORD</code>.</p>
+<h2>Back up MariaDB</h2>
+<p>New MariaDB images have no <code>mysqldump</code>. The tool is called <code>mariadb-dump</code>:</p>
+<pre>docker exec db sh -c 'MYSQL_PWD="$MARIADB_ROOT_PASSWORD" exec mariadb-dump -u root --single-transaction --routines --events --triggers --hex-blob blog' > blog.sql</pre>
+<p>If your container was set up with <code>MYSQL_ROOT_PASSWORD</code>, use that name instead.</p>
+<h2>Is the file complete?</h2>
+<p>A dump that ran to its end says so in its last line:</p>
+<pre>tail -n 1 blog.sql</pre>
+<p>You should see <code>-- Dump completed on</code> and a date. If not, the dump was cut short.</p>
+<h2>Prove it restores</h2>
+<p>Restore it into a throwaway container of the same version. Nothing here touches your real database:</p>
+<pre>docker run -d --name restore-test --network none -e MYSQL_ROOT_PASSWORD=only-a-test -e MYSQL_DATABASE=blog mysql:8.4
+until docker exec restore-test mysqladmin -h 127.0.0.1 -ponly-a-test ping >/dev/null 2>&1; do sleep 1; done
+docker exec -i restore-test sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -u root blog' < blog.sql</pre>
+<p>For MariaDB, use your MariaDB image, <code>mariadb-admin</code> and <code>mariadb</code>. Then count the rows of a table you know, here <code>posts</code>:</p>
+<pre>docker exec restore-test sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -u root blog -e "select count(*) from posts"'</pre>
+<p>Compare the number with your real database, then clean up:</p>
+<pre>docker rm -fv restore-test</pre>
+<h2>Restore for real</h2>
+<p>The same restore line works on your real container. It <b>replaces</b> every table that is in the file, so make a fresh backup first.</p>
+<h2>Or let it run by itself</h2>
+<p><a href="../">Dumpsure</a> finds MySQL and MariaDB containers, backs them up at night and restores the newest backup every week into a temporary container. Then it compares the rows of every table and tells you if something is missing.</p>

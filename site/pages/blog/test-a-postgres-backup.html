@@ -1,0 +1,41 @@
+title: How to test a Postgres backup by really restoring it
+description: Check that a pg_dump file is good: restore it into a throwaway Docker container and compare the rows of every table. Why pg_restore --list is not enough.
+short: Test a Postgres backup
+heading: How to test that a Postgres backup really restores
+date: 2026-12-29
+order: 2
+
+<p class="lead">Restore it into a throwaway container, then compare the row counts. It needs four short steps and never touches your real database.</p>
+<h2>Why listing the file is not enough</h2>
+<p>A common tip is to run <code>pg_restore --list</code> on the file. That only reads the table of contents at the start. We cut the last tenth off a good dump and tried both:</p>
+<div class="scroll"><table>
+<thead><tr><th scope="col">Check on the cut file</th><th scope="col">Result</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>pg_restore --list</code></th><td>No error. It looks fine.</td></tr>
+<tr><th scope="row">A real restore</th><td><code>could not read from input file: end of file</code></td></tr>
+</tbody></table></div>
+<p>Only the real restore noticed that data was missing.</p>
+<h2>1. Start an empty Postgres</h2>
+<p>Use the same version as your own server. <code>--network none</code> cuts it off from everything else, and the password is only for this test.</p>
+<pre>docker run -d --name restore-test --network none -e POSTGRES_PASSWORD=only-a-test postgres:15
+until docker exec restore-test pg_isready -q -h 127.0.0.1; do sleep 1; done</pre>
+<p>The <code>-h 127.0.0.1</code> matters. While the image sets itself up, it runs a first server that answers only on its socket and then restarts.</p>
+<h2>2. Restore the backup</h2>
+<pre>docker exec -i restore-test pg_restore -U postgres --exit-on-error --no-owner --no-privileges -C -d postgres < shop.dump</pre>
+<p><code>-C</code> creates the database under its own name, here <code>shop</code>. <code>--exit-on-error</code> stops at the first problem. Without it, <code>pg_restore</code> carries on past errors.</p>
+<p>If it complains about a missing extension, use the image your real database uses, for example one with PostGIS.</p>
+<h2>3. Compare the rows</h2>
+<p>Save this as <code>counts.sql</code>. It counts every row of every table:</p>
+<pre>select format('%I.%I', schemaname, relname) as name,
+  (xpath('/row/n/text()', query_to_xml(format('select count(*) as n from %I.%I', schemaname, relname), false, true, '')))[1]::text::bigint as n
+from pg_stat_user_tables order by 1;</pre>
+<p>Run it on both sides and compare. Your own database, <code>db</code> here, is only read:</p>
+<pre>docker exec -i db psql -U postgres -d shop -At < counts.sql > live.txt
+docker exec -i restore-test psql -U postgres -d shop -At < counts.sql > restored.txt
+diff live.txt restored.txt && echo "Every table matches"</pre>
+<p>If your app wrote something after the backup, those tables differ a little. That is expected. A table that is missing or empty is not. Counting reads whole tables, so pick a quiet hour for a large database.</p>
+<h2>4. Clean up</h2>
+<pre>docker rm -fv restore-test</pre>
+<h2>How often?</h2>
+<p>Once is much better than never, but backups break later: a new extension, a full disk, a changed password. Test on a schedule, and after every PostgreSQL upgrade.</p>
+<p>That is why <a href="../">Dumpsure</a> exists. It runs this test every week by itself, for PostgreSQL, MySQL, MariaDB, MongoDB, Redis, Docker volumes and folders. For PostgreSQL it counts the rows in the same snapshot as the dump, so a busy app does not cause false differences.</p>

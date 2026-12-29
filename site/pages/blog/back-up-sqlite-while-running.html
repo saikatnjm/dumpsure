@@ -1,0 +1,33 @@
+title: How to back up a SQLite database while the app is running
+description: Copying a live SQLite file can lose data. Use VACUUM INTO or .backup for a safe copy, check it with integrity_check, and know what the -wal file is for.
+short: SQLite
+heading: How to back up SQLite while your app is running
+date: 2026-12-29
+order: 5
+
+<p class="lead">Don't copy the file. Ask SQLite for the copy, and it will be whole even while your app writes.</p>
+<h2>What goes wrong with cp</h2>
+<p>Many apps use SQLite in WAL mode. New data then goes into a second file, <code>app.db-wal</code>, and moves to the main file later. We made a table with 1,000 rows and copied only <code>app.db</code> while the database was open:</p>
+<div class="scroll"><table>
+<thead><tr><th scope="col">Copy made with</th><th scope="col">Rows in the copy</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>cp app.db</code></th><td><code>no such table</code></td></tr>
+<tr><th scope="row"><code>VACUUM INTO</code></th><td>1,000</td></tr>
+</tbody></table></div>
+<p>Copying the <code>-wal</code> file too is not a safe fix, because the two files can change between the two copies.</p>
+<h2>Make a safe copy</h2>
+<pre>sqlite3 app.db "VACUUM INTO 'backup.db'"</pre>
+<p>This writes a fresh, compact copy. It refuses to overwrite a database that already has data, so use a new name each time. It needs SQLite 3.27 or newer.</p>
+<p>The other way is SQLite's backup command:</p>
+<pre>sqlite3 app.db ".backup 'backup2.db'"</pre>
+<p>It copies the pages as they are. If your app writes all the time, it may have to start over, so <code>VACUUM INTO</code> is the simpler choice for a busy database.</p>
+<h2>Check the copy</h2>
+<pre>sqlite3 backup.db "PRAGMA integrity_check"</pre>
+<p>The answer should be <code>ok</code>. That proves the file is sound, not that your data is in it, so count a table you know as well:</p>
+<pre>sqlite3 backup.db "SELECT count(*) FROM users"</pre>
+<h2>If the app runs in Docker</h2>
+<p>Most images don't include <code>sqlite3</code>. If the database is in a folder of your server that you mount into the container, run the commands above on the server, as a user who may write to that folder.</p>
+<h2>Restore it</h2>
+<p>Stop the app first. Move the old <code>app.db</code>, <code>app.db-wal</code> and <code>app.db-shm</code> away together, put the backup in place as <code>app.db</code>, check that its owner is right, and start the app. An old <code>-wal</code> file left next to a restored database can damage it.</p>
+<h2>Or let it run by itself</h2>
+<p><a href="../">Dumpsure</a> backs up Docker volumes and folders. When it finds a SQLite database among the files, it copies it through SQLite, so you don't have to know which app uses one. Every week it restores the backup and compares it.</p>

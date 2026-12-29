@@ -13,7 +13,7 @@ document.addEventListener('DOMContentLoaded', () => {
   useTheme();
   const demo = document.querySelector('iframe');
   for (const b of document.querySelectorAll('[data-theme-set]')) b.addEventListener('click', () => { localStorage.setItem('theme', b.dataset.themeSet); useTheme(); });
-  document.getElementById('damage').addEventListener('click', () => {
+  document.getElementById('damage')?.addEventListener('click', () => {
     demo.contentWindow.damage?.();
     demo.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   });
@@ -23,5 +23,5 @@ document.addEventListener('DOMContentLoaded', () => {
     setTimeout(() => { b.textContent = 'Copy'; }, 2000);
   });
   const watch = new IntersectionObserver(all => { for (const e of all) if (e.isIntersecting) { e.target.classList.add('seen'); watch.unobserve(e.target); } }, { threshold: 0.4 });
-  watch.observe(document.querySelector('.proof'));
+  for (const p of document.querySelectorAll('.proof')) watch.observe(p);
 });

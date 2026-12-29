@@ -1,0 +1,43 @@
+title: How to back up and restore Postgres in Docker (pg_dump)
+description: Back up a PostgreSQL database in a Docker container with pg_dump, restore it with pg_restore, run it every night, and avoid the mistakes that ruin the file.
+short: Postgres in Docker
+heading: How to back up and restore Postgres in Docker
+date: 2026-12-29
+order: 1
+
+<p class="lead">Run <code>pg_dump</code> inside the container and save its output outside. That is one line, and it works while your app keeps running.</p>
+<p>In the examples the container is called <code>db</code>, the user <code>postgres</code> and the database <code>shop</code>. <code>docker ps</code> shows the name of yours.</p>
+<h2>Back it up</h2>
+<pre>docker exec db pg_dump -U postgres -Fc shop > shop.dump</pre>
+<p><code>-Fc</code> is PostgreSQL's custom format. It is already compressed, and it lets you restore a single table later. Because the tool runs inside your container, its version always matches your server.</p>
+<h2>Restore it</h2>
+<p>Restore into a new database first, so nothing you have is overwritten:</p>
+<pre>docker exec db createdb -U postgres shop_restored
+docker exec -i db pg_restore -U postgres --exit-on-error --no-owner -d shop_restored < shop.dump</pre>
+<p>Look at the new database. When you are happy with it, point your app to it, or rename the two databases.</p>
+<h2>Three mistakes that ruin backups</h2>
+<h3>Using <code>docker exec -t</code> or <code>-it</code></h3>
+<p>The <code>t</code> gives the command a terminal, and a terminal changes line endings. That damages a binary dump. In our test, a 12,949-byte dump came out as 13,079 bytes. Leave the <code>t</code> out: use nothing for a backup, and <code>-i</code> for a restore.</p>
+<h3>Writing straight to the final name</h3>
+<p>The shell creates the file before <code>pg_dump</code> starts. If the dump fails, an empty or half file is left with the name of a good backup. Write to a temporary name and rename it only after success, as in the script below.</p>
+<h3>Forgetting the users</h3>
+<p><code>pg_dump</code> saves one database, without the roles of the server. Save those separately:</p>
+<pre>docker exec db pg_dumpall -U postgres --globals-only > roles.sql</pre>
+<p>That file holds password hashes, so keep it private.</p>
+<h2>Do it every night</h2>
+<p>Save this as <code>/usr/local/bin/backup-shop</code> and make it executable with <code>chmod +x</code>:</p>
+<pre>#!/bin/sh
+set -eu
+umask 077
+dir=/var/backups/shop
+mkdir -p "$dir"
+file="$dir/shop-$(date +%F).dump"
+docker exec db pg_dump -U postgres -Fc shop > "$file.partial"
+mv "$file.partial" "$file"
+find "$dir" -name 'shop-*.dump' -mtime +14 -delete</pre>
+<p>Then add a line with <code>sudo crontab -e</code> to run it at 02:00:</p>
+<pre>0 2 * * * /usr/local/bin/backup-shop</pre>
+<p>If a dump fails, the script stops before it deletes anything old. Copy the folder to another machine or a bucket too: a backup on the same disk is lost together with the disk.</p>
+<h2>Now prove it restores</h2>
+<p>A dump that finished is not yet a dump that restores. See <a href="test-a-postgres-backup.html">how to test a Postgres backup</a> for a full check in a throwaway container.</p>
+<p>Or let <a href="../">Dumpsure</a> do both. It is a small, free program that backs up your databases at night, restores the newest backup into a temporary container every week, and compares the rows of every table.</p>

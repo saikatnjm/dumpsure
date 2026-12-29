@@ -1,0 +1,32 @@
+title: How to back up and restore a Docker volume with tar
+description: Back up a Docker volume to a .tar.gz file and restore it with its owners and permissions. When you can skip stopping the container, and when you can't.
+short: Docker volumes
+heading: How to back up and restore Docker volumes
+date: 2026-12-29
+order: 3
+
+<p class="lead">Mount the volume read-only in a short-lived container and pack it with <code>tar</code>. Docker has no backup command of its own for volumes, but you don't need one.</p>
+<h2>Find the volume</h2>
+<pre>docker volume ls</pre>
+<p>Compose puts the project name in front, so <code>uploads</code> often shows up as <code>myapp_uploads</code>. The examples use that name.</p>
+<h2>Back it up</h2>
+<pre>docker run --rm --network none -v myapp_uploads:/data:ro debian:stable-slim tar -czf - -C /data . > uploads.tar.gz</pre>
+<p><code>:ro</code> means the volume can't be changed by accident. If you mistype the name, Docker makes a new, empty volume and packs that, so look at what you got:</p>
+<pre>tar -tzf uploads.tar.gz | head</pre>
+<h2>Restore it</h2>
+<p>Restore into a new volume:</p>
+<pre>docker volume create uploads_restored
+docker run --rm --network none -i -v uploads_restored:/data debian:stable-slim tar -xzpf - --numeric-owner -C /data < uploads.tar.gz</pre>
+<p><code>-p</code> and <code>--numeric-owner</code> bring back the permissions and owners exactly. Without the right owner, many apps can't read their own files after a restore.</p>
+<h2>Prove it restores</h2>
+<p>Compare the two volumes file by file:</p>
+<pre>docker run --rm --network none -v myapp_uploads:/a:ro -v uploads_restored:/b:ro debian:stable-slim diff -r /a /b && echo "Everything matches"</pre>
+<h2>Do I have to stop the container?</h2>
+<p>That depends on what is inside:</p>
+<ul class="know">
+<li><b>Uploads, images, documents:</b> usually no. A file being written at that moment may be cut short in the backup.</li>
+<li><b>PostgreSQL, MySQL, MariaDB, MongoDB:</b> yes, or better, don't copy the volume at all. Their files change together, and a copy made in between can be useless. Use the database's own tool, such as <a href="back-up-postgres-in-docker.html">pg_dump</a> or <a href="mysqldump-in-docker.html">mysqldump</a>.</li>
+<li><b>SQLite:</b> copy the database through SQLite itself. See <a href="back-up-sqlite-while-running.html">backing up SQLite while the app runs</a>.</li>
+</ul>
+<h2>Or let it run by itself</h2>
+<p><a href="../">Dumpsure</a> backs up volumes at night and tests them every week: it restores the archive and compares every file, owner and permission. SQLite databases it finds inside are copied the safe way. The result is a normal <code>.tar.gz</code>, so you can always restore it by hand.</p>
