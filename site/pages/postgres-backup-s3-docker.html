@@ -1,0 +1,36 @@
+title: Back up Postgres in Docker to S3, R2 or Backblaze B2
+description: Send a pg_dump from a Docker container to any S3 bucket with rclone, check that it arrived whole, restore from the bucket, and give the key only the rights it needs.
+short: Postgres to S3
+heading: How to back up Postgres in Docker to an S3 bucket
+date: 2026-12-29
+order: 4
+
+<p class="lead">Dump first, upload second, then check. It works the same with Amazon S3, Cloudflare R2, Backblaze B2 and MinIO.</p>
+<h2>1. Connect rclone to the bucket</h2>
+<p><a href="https://rclone.org/install/">rclone</a> is a small program that talks to nearly every storage service. Run its setup once, choose <b>s3</b>, and name the connection <code>offsite</code>:</p>
+<pre>rclone config</pre>
+<p>Make a separate access key for backups that can use only this one bucket. If the key leaks, the rest of your account stays safe.</p>
+<h2>2. Dump, upload, check</h2>
+<p>The container is <code>db</code>, the database <code>shop</code> and the bucket <code>my-backups</code>:</p>
+<pre>#!/bin/sh
+set -eu
+umask 077
+name="shop-$(date +%F).dump"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+docker exec db pg_dump -U postgres -Fc shop > "$work/$name"
+rclone copy "$work" offsite:my-backups/shop
+rclone check "$work" offsite:my-backups/shop --one-way
+echo "uploaded $name"</pre>
+<p>Because of <code>set -eu</code>, a failed dump is never uploaded. <code>rclone check</code> compares the file here with the one in the bucket.</p>
+<p>Many examples send the dump straight into the upload with a pipe. That saves disk space, but if the dump breaks off halfway, the half is stored as if it were a whole backup.</p>
+<h2>3. Restore from the bucket</h2>
+<pre>rclone copy offsite:my-backups/shop/shop-2026-12-29.dump .
+docker exec db createdb -U postgres shop_restored
+docker exec -i db pg_restore -U postgres --exit-on-error --no-owner -d shop_restored < shop-2026-12-29.dump</pre>
+<h2>4. Delete old ones carefully</h2>
+<p>Look before you delete. This only shows what would go:</p>
+<pre>rclone delete offsite:my-backups/shop --min-age 30d --dry-run</pre>
+<p>Remember that age alone is a poor rule. If backups stopped a month ago, it would delete the last good one.</p>
+<h2>Or let it run by itself</h2>
+<p><a href="./">Dumpsure</a> keeps its backups in a folder or an S3 bucket, using rclone underneath. It never removes the newest backup that passed a restore test, and its weekly test fetches the file from the bucket, so you know that the copy out there works too. It is tested with a stand-in S3 server so far, not yet with every provider.</p>

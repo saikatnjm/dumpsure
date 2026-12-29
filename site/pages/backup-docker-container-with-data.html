@@ -1,0 +1,42 @@
+title: How to back up a Docker container with its data
+description: A container itself is not worth a backup. Save these four things instead: the Compose file, the settings, the volumes and the databases. With a restore order.
+short: Container with data
+heading: How to back up a Docker container with its data
+date: 2026-12-29
+order: 10
+
+<p class="lead">You don't back up the container. You save what is needed to make it again: its recipe, its settings and its data.</p>
+<h2>Why not <code>docker commit</code> or <code>docker export</code>?</h2>
+<p>Neither includes the data in volumes, and that is where most images keep it. You would get a copy of the program, which you can download any time, and not your data.</p>
+<h2>1. Find out where the data is</h2>
+<p>With a container called <code>myapp</code>:</p>
+<pre>docker inspect myapp --format '{{range .Mounts}}{{.Type}} {{.Name}} {{.Source}} -> {{.Destination}}{{println}}{{end}}'</pre>
+<p>Every line is something to save: a <code>volume</code>, or a <code>bind</code>, which is a normal folder on your server. If nothing is listed, the data is inside the container and is lost when you remove it. Move it to a volume first.</p>
+<h2>2. Save the recipe and the settings</h2>
+<p>Copy <code>docker-compose.yml</code> and <code>.env</code>. The second one usually holds passwords, so keep the copy private:</p>
+<pre>umask 077
+tar -czf myapp-config.tar.gz docker-compose.yml .env</pre>
+<p>No Compose file? <code>docker inspect myapp > myapp.json</code> records the image, ports, variables and mounts. It contains the passwords too.</p>
+<h2>3. Save the data</h2>
+<div class="scroll"><table>
+<thead><tr><th scope="col">What you have</th><th scope="col">How to save it</th></tr></thead>
+<tbody>
+<tr><th scope="row">PostgreSQL</th><td><a href="blog/back-up-postgres-in-docker.html">pg_dump</a></td></tr>
+<tr><th scope="row">MySQL, MariaDB</th><td><a href="blog/mysqldump-in-docker.html">mysqldump or mariadb-dump</a></td></tr>
+<tr><th scope="row">MongoDB</th><td><a href="mongodb-backup-docker.html">mongodump</a></td></tr>
+<tr><th scope="row">Redis</th><td><a href="redis-backup-docker.html">redis-cli --rdb</a></td></tr>
+<tr><th scope="row">SQLite</th><td><a href="blog/back-up-sqlite-while-running.html">VACUUM INTO</a></td></tr>
+<tr><th scope="row">Uploads and other files</th><td><a href="blog/back-up-docker-volumes.html">tar from the volume</a></td></tr>
+</tbody></table></div>
+<p>Don't copy the files of a running database. The copy can be broken without any warning.</p>
+<h2>4. Bring it back, in this order</h2>
+<ol>
+<li>Put the Compose file and <code>.env</code> on the new server.</li>
+<li>Create the volumes and unpack the files into them.</li>
+<li>Start only the database: <code>docker compose up -d db</code></li>
+<li>Restore the database dump.</li>
+<li>Start the rest: <code>docker compose up -d</code></li>
+</ol>
+<p>Write down the exact image versions. If the file says <code>latest</code>, you may get a newer program than the one that wrote your data.</p>
+<h2>Steps 1 and 3 by themselves</h2>
+<p><a href="./">Dumpsure</a> lists the databases and volumes on your server, backs up the ones you choose every night, and test-restores them every week. Add the folder with your Compose files as well, and all four things are covered.</p>

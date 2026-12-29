@@ -1,0 +1,67 @@
+title: Automatic Postgres backups in Docker Compose (copy and paste)
+description: Add a small backup service to your docker-compose.yml that dumps PostgreSQL every day, keeps 14 days and never leaves a half-finished file behind.
+short: Compose Postgres backup
+heading: Automatic Postgres backups in Docker Compose
+date: 2026-12-29
+order: 3
+
+<p class="lead">Add one more service to your Compose file. It uses the Postgres image you already have, so there is nothing new to install.</p>
+<h2>The Compose file</h2>
+<pre>services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: shop
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in the .env file}
+    volumes:
+      - db:/var/lib/postgresql/data
+
+  backup:
+    image: postgres:15
+    depends_on: [db]
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGDATABASE: shop
+      PGPASSWORD: ${DB_PASSWORD}
+    volumes:
+      - ./backups:/backups
+    entrypoint: ["bash", "-c"]
+    command:
+      - |
+        umask 077
+        until pg_isready -q; do sleep 2; done
+        while true; do
+          file=/backups/shop-$$(date +%F-%H%M).dump
+          if pg_dump -Fc > "$$file.partial"; then
+            mv "$$file.partial" "$$file"
+            find /backups -name 'shop-*.dump' -mtime +14 -delete
+            echo "saved $$file"
+          else
+            rm -f "$$file.partial"
+            echo "BACKUP FAILED"
+          fi
+          sleep 86400
+        done
+
+volumes:
+  db:</pre>
+<p>Put <code>DB_PASSWORD=</code> and your password in a file called <code>.env</code> beside it, and start it:</p>
+<pre>docker compose up -d
+docker compose logs backup</pre>
+<p>The log should say <code>saved /backups/shop-&hellip;dump</code>.</p>
+<h2>Why it is written this way</h2>
+<ul class="know">
+<li><b>Same image, same version.</b> <code>pg_dump</code> refuses to dump a server newer than itself.</li>
+<li><b>A temporary name first.</b> A dump that fails never looks like a finished backup.</li>
+<li><b>Old files go only after a good dump.</b> If backups start to fail, the last good ones stay.</li>
+<li><b>Two dollar signs.</b> Compose would replace a single <code>$</code> itself.</li>
+</ul>
+<h2>Restore from it</h2>
+<p>Into a new database, so nothing is overwritten. Use the name of your own file:</p>
+<pre>docker compose exec db createdb -U postgres shop_restored
+docker compose exec -T db pg_restore -U postgres --exit-on-error --no-owner -d shop_restored < backups/shop-2026-12-29-0200.dump</pre>
+<h2>What it doesn't do</h2>
+<p>It runs once a day counted from when it started, not at a set hour. Nobody is told when it fails, the files stay on the same machine, and nothing checks that they restore. For the last one, see <a href="blog/test-a-postgres-backup.html">how to test a Postgres backup</a>.</p>
+<p><a href="./">Dumpsure</a> does all of that without a Compose service: it finds the database, backs it up at the hour you choose, restores it every week as a test, and sends you an alert if something is wrong.</p>

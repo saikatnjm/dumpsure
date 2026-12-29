@@ -10,6 +10,8 @@ One small program written in Rust, about 2.6 MB. No separate database or runtime
 
 This is an early version. Try it on data you can lose before you rely on it. Buckets and email alerts are tested only against stand-ins on one computer so far, not yet with a real S3 provider or a mail server that needs a password.
 
+**Guides:** [test a Postgres backup](https://saikatnjm.github.io/dumpsure/blog/test-a-postgres-backup.html), [all backup guides](https://saikatnjm.github.io/dumpsure/blog/), and [how Dumpsure compares](https://saikatnjm.github.io/dumpsure/compare.html) with other tools.
+
 ## Install
 
 You need Linux with systemd, Docker and `curl`. For S3 buckets you also need [rclone](https://rclone.org/install/).

@@ -34,3 +34,11 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+      # Bing and others learn about changed pages this way. A failure must not fail the site.
+      - name: Tell search engines
+        continue-on-error: true
+        run: |
+          site=https://saikatnjm.github.io/dumpsure key=a5e326d2fc9dad3a562ea7a9eeaa381b
+          curl -fsS "$site/sitemap.xml" | grep -o '<loc>[^<]*' | sed 's/<loc>//' |
+            jq -Rn --arg key "$key" --arg site "$site" '{host: "saikatnjm.github.io", key: $key, keyLocation: "\($site)/\($key).txt", urlList: [inputs]}' |
+            curl -fsS --max-time 30 -H 'Content-Type: application/json' --data-binary @- https://api.indexnow.org/indexnow

@@ -1,0 +1,38 @@
+title: How to back up Vaultwarden in Docker, and test the restore
+description: What to save from a Vaultwarden container, a safe copy of db.sqlite3 while it runs, how to restore it, and how to check the backup before you need it.
+short: Vaultwarden
+heading: How to back up Vaultwarden in Docker
+date: 2026-12-29
+order: 7
+
+<p class="lead">Your passwords are in one SQLite file, <code>db.sqlite3</code>. Save it the safe way, together with the rest of the data folder.</p>
+<h2>What to save</h2>
+<div class="scroll"><table>
+<thead><tr><th scope="col">In the data folder</th><th scope="col">Save it?</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>db.sqlite3</code></th><td>Yes. Almost everything is in here.</td></tr>
+<tr><th scope="row"><code>attachments</code></th><td>Yes. Files you attached to entries.</td></tr>
+<tr><th scope="row"><code>config.json</code></th><td>Better yes. Settings from the admin page, some of them secret.</td></tr>
+<tr><th scope="row"><code>rsa_key*</code></th><td>Better yes. Without it, everybody has to log in again.</td></tr>
+<tr><th scope="row"><code>sends</code></th><td>If you use Send.</td></tr>
+<tr><th scope="row"><code>icon_cache</code></th><td>No. It is loaded again.</td></tr>
+</tbody></table></div>
+<p class="soft">After the <a href="https://github.com/dani-garcia/vaultwarden/wiki/Backing-up-your-vault">project's own backup guide</a>.</p>
+<h2>Back it up while it runs</h2>
+<p>Don't just copy <code>db.sqlite3</code>: recent changes can still be in the file <code>db.sqlite3-wal</code>. Since version 1.32.1, Vaultwarden can make a safe copy itself. With a container called <code>vaultwarden</code>:</p>
+<pre>docker exec vaultwarden /vaultwarden backup</pre>
+<p>This puts a file like <code>db_20261229_020000.sqlite3</code> into the data folder. Now pack the folder, without the live database and the icons:</p>
+<pre>docker run --rm --network none --volumes-from vaultwarden:ro debian:stable-slim tar -czf - -C /data --exclude='./db.sqlite3*' --exclude=./icon_cache . > vaultwarden.tar.gz</pre>
+<p>The copies in the data folder add up, so delete old ones now and then.</p>
+<h2>Test it</h2>
+<p>Unpack it somewhere and ask SQLite whether the copy is sound, and how many users and entries it has:</p>
+<pre>mkdir vault-test && tar -xzf vaultwarden.tar.gz -C vault-test
+for f in vault-test/db_*.sqlite3; do sqlite3 -readonly "$f" "PRAGMA integrity_check; SELECT count(*) FROM users; SELECT count(*) FROM ciphers"; done
+rm -r vault-test</pre>
+<p>You should see <code>ok</code> and numbers that fit your vault. <code>-readonly</code> matters: without it, <code>sqlite3</code> makes a missing file itself and calls it <code>ok</code>.</p>
+<h2>Restore it</h2>
+<p>Stop Vaultwarden. Put the files back into the data folder, rename the newest <code>db_&hellip;.sqlite3</code> to <code>db.sqlite3</code>, and delete any old <code>db.sqlite3-wal</code> and <code>db.sqlite3-shm</code>. Then start it again and log in.</p>
+<h2>Where to keep it</h2>
+<p>On another machine. Entries are encrypted with your master password, but <code>config.json</code> and the key file are not, so encrypt the archive if it goes to a cloud. Also keep an emergency export of your vault in a place that doesn't need Vaultwarden to open.</p>
+<h2>Or let it run by itself</h2>
+<p><a href="./">Dumpsure</a> can back up the data volume every night. It copies the SQLite database through SQLite, so nothing has to stop, and restores the archive every week to compare it. It does not encrypt backups yet: keep them on a disk you trust.</p>

@@ -1,0 +1,33 @@
+title: A Duplicati alternative for Docker databases | Dumpsure
+description: Duplicati is great for files. If your data lives in Docker databases, see what Dumpsure does differently, what it lacks, and how to use both together.
+short: Duplicati alternative
+heading: A Duplicati alternative for databases in Docker
+date: 2026-12-29
+order: 1
+
+<p class="lead">Duplicati backs up files, and does that well. Dumpsure is for the databases, volumes and folders of a Docker server, and it test-restores what it saves.</p>
+<h2>Why databases need something else</h2>
+<p>A running database changes several files at once. If a backup tool copies them one after another, the copy can be a mix of old and new. The safe way is the database's own tool, such as <code>pg_dump</code> or <code>mysqldump</code>.</p>
+<p>With Duplicati you usually write a script that makes the dump first. Reading PostgreSQL directly is new in its beta of December 2026. Dumpsure finds the databases in your containers and runs the right tool by itself.</p>
+<h2>The differences that matter</h2>
+<div class="scroll"><table>
+<thead><tr><th scope="col">&nbsp;</th><th scope="col" class="us">Dumpsure</th><th scope="col">Duplicati</th></tr></thead>
+<tbody>
+<tr><th scope="row">Docker databases</th><td class="us">PostgreSQL, MySQL, MariaDB, MongoDB, Redis</td><td>PostgreSQL in beta, others with your own script</td></tr>
+<tr><th scope="row">Test restore</th><td class="us">Whole backup, every week, compared table by table</td><td>Checks sample data after a backup; its Console can restore sample files</td></tr>
+<tr><th scope="row">Encryption</th><td class="us">No</td><td>Yes</td></tr>
+<tr><th scope="row">Saves only what changed</th><td class="us">No, each backup is complete</td><td>Yes</td></tr>
+<tr><th scope="row">Storage</th><td class="us">Folder or S3</td><td>Folder, S3 and many cloud services</td></tr>
+<tr><th scope="row">Restore without the tool</th><td class="us">Yes, normal dump files</td><td>Its own format, with a separate recovery tool</td></tr>
+<tr><th scope="row">Runs on</th><td class="us">Linux</td><td>Windows, Mac and Linux</td></tr>
+</tbody></table></div>
+<p class="soft">From both projects' own pages, 29 December 2026.</p>
+<h2>Keep Duplicati if&hellip;</h2>
+<ul class="know">
+<li>you back up documents and photos from a PC or a Mac,</li>
+<li>your backups must be encrypted before they leave the machine,</li>
+<li>you have a lot of data and want long histories in little space.</li>
+</ul>
+<h2>Or use both</h2>
+<p>Let Dumpsure write its backups to a folder, for example <code>/var/backups/dumpsure</code>, and let Duplicati copy that folder to your cloud storage, encrypted. You get backups that are proven to restore, and a safe copy somewhere else.</p>
+<p>For other tools, see the <a href="compare.html">full comparison</a>.</p>

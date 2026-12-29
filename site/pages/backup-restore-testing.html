@@ -1,0 +1,47 @@
+title: Backup restore testing: how often, what to check, a template
+description: A short, practical plan for testing that backups restore: how often to do it, the five things to check, and a simple record you can copy.
+short: Restore testing
+heading: Backup restore testing: a short, practical plan
+date: 2026-12-29
+order: 9
+
+<p class="lead">A restore test answers one question: if the server died today, would everything come back, and how long would it take?</p>
+<h2>How often?</h2>
+<div class="scroll"><table>
+<thead><tr><th scope="col">Test</th><th scope="col">A good rhythm for a small team</th></tr></thead>
+<tbody>
+<tr><th scope="row">Automatic restore of the newest backup</th><td>Every week</td></tr>
+<tr><th scope="row">A person restores by hand, following the notes</th><td>Every three months</td></tr>
+<tr><th scope="row">An extra test</th><td>After an upgrade, a move, or a change to the backup itself</td></tr>
+</tbody></table></div>
+<p>This is a starting point, not a rule. If losing a day of data would hurt badly, test more often. If a contract or a law sets a rhythm for you, follow that.</p>
+<h2>The five things to check</h2>
+<ol>
+<li><b>It is the stored copy.</b> Fetch the file from where it really lives, such as the bucket, not the copy still on the server.</li>
+<li><b>It restores without errors.</b> Use an empty, separate database of the same version. Stop at the first error.</li>
+<li><b>Everything is there.</b> Compare the tables and the number of rows with the original. A backup of the wrong or an empty database restores perfectly too.</li>
+<li><b>It is recent.</b> Look at the newest row, not only at the date of the file.</li>
+<li><b>You know how long it took.</b> That is how long your users would wait.</li>
+</ol>
+<p>Never test by restoring over the real database.</p>
+<h2>A record you can copy</h2>
+<pre>Date:
+Who:
+What was restored (name, date and size of the backup):
+Fetched from:
+Restored into (machine, version):
+Errors:
+Tables and rows compared with the original (yes/no, differences):
+Newest entry found:
+Time needed, from start to usable:
+What we will change:</pre>
+<h2>How to do it</h2>
+<ul class="know">
+<li><a href="blog/test-a-postgres-backup.html">PostgreSQL, step by step</a></li>
+<li><a href="blog/mysqldump-in-docker.html">MySQL and MariaDB</a></li>
+<li><a href="mongodb-backup-docker.html">MongoDB</a></li>
+<li><a href="redis-backup-docker.html">Redis</a></li>
+<li><a href="blog/back-up-docker-volumes.html">Docker volumes</a></li>
+</ul>
+<h2>Let the weekly part run by itself</h2>
+<p><a href="./">Dumpsure</a> does the first three checks every week for databases, volumes and folders in Docker on one server. It shows how long each test took and keeps the results. The test by hand is still yours: only a person can find out that the notes are out of date.</p>

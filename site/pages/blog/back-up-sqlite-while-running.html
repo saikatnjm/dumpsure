@@ -22,9 +22,9 @@ order: 5
 <pre>sqlite3 app.db ".backup 'backup2.db'"</pre>
 <p>It copies the pages as they are. If your app writes all the time, it may have to start over, so <code>VACUUM INTO</code> is the simpler choice for a busy database.</p>
 <h2>Check the copy</h2>
-<pre>sqlite3 backup.db "PRAGMA integrity_check"</pre>
-<p>The answer should be <code>ok</code>. That proves the file is sound, not that your data is in it, so count a table you know as well:</p>
-<pre>sqlite3 backup.db "SELECT count(*) FROM users"</pre>
+<pre>sqlite3 -readonly backup.db "PRAGMA integrity_check"</pre>
+<p>The answer should be <code>ok</code>. That proves the file is sound, not that your data is in it, so count a table you know as well. <code>-readonly</code> stops <code>sqlite3</code> from creating an empty file, and calling it <code>ok</code>, if you mistype the name.</p>
+<pre>sqlite3 -readonly backup.db "SELECT count(*) FROM users"</pre>
 <h2>If the app runs in Docker</h2>
 <p>Most images don't include <code>sqlite3</code>. If the database is in a folder of your server that you mount into the container, run the commands above on the server, as a user who may write to that folder.</p>
 <h2>Restore it</h2>

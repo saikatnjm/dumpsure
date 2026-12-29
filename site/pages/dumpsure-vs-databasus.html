@@ -1,0 +1,37 @@
+title: Dumpsure vs Databasus (formerly Postgresus): which one fits?
+description: Both back up databases and test them with a real restore. An honest look at where Databasus is ahead, where Dumpsure is simpler, and which one to choose.
+short: Dumpsure vs Databasus
+heading: Dumpsure vs Databasus
+date: 2026-12-29
+order: 2
+
+<p class="lead">Databasus, once called Postgresus, is the closest thing to Dumpsure. Both restore your backups for real to test them. Databasus does more; Dumpsure is smaller and needs less setup.</p>
+<div class="scroll"><table>
+<thead><tr><th scope="col">&nbsp;</th><th scope="col" class="us">Dumpsure</th><th scope="col">Databasus</th></tr></thead>
+<tbody>
+<tr><th scope="row">Test restore</th><td class="us">Built in, runs every week</td><td>With a verification agent that you install and connect</td></tr>
+<tr><th scope="row">What the test compares</th><td class="us">Row count of every table with the backup's</td><td>Size of the restored database; lists rows per table</td></tr>
+<tr><th scope="row">Databases</th><td class="us">PostgreSQL, MySQL, MariaDB, MongoDB, Redis</td><td>PostgreSQL, MySQL, MariaDB, MongoDB, SQLite</td></tr>
+<tr><th scope="row">Files</th><td class="us">Folders and Docker volumes</td><td>Files over SSH</td></tr>
+<tr><th scope="row">Encryption</th><td class="us">No</td><td>Yes</td></tr>
+<tr><th scope="row">Back to any minute</th><td class="us">No</td><td>PostgreSQL 17 and newer</td></tr>
+<tr><th scope="row">Several servers</th><td class="us">No</td><td>Yes</td></tr>
+<tr><th scope="row">Storage</th><td class="us">Folder or S3</td><td>Folder, S3, Azure, SFTP and more</td></tr>
+<tr><th scope="row">Alerts</th><td class="us">Email, webhook</td><td>Email, Slack, Telegram and more</td></tr>
+<tr><th scope="row">Memory</th><td class="us">About 5 MB while waiting (measured)</td><td>At least 500 MB (its stated minimum)</td></tr>
+<tr><th scope="row">Licence</th><td class="us">Apache-2.0</td><td>Apache-2.0</td></tr>
+</tbody></table></div>
+<p class="soft">Databasus facts are from its own pages on 29 December 2026. The two memory numbers are different things: one is a measurement, the other a recommendation.</p>
+<h2>Choose Databasus if&hellip;</h2>
+<ul class="know">
+<li>you look after databases on more than one server,</li>
+<li>you need encryption, or want to go back to a chosen minute,</li>
+<li>you want a tool that has been used for longer.</li>
+</ul>
+<h2>Choose Dumpsure if&hellip;</h2>
+<ul class="know">
+<li>everything runs in Docker on one Linux server,</li>
+<li>you also want Redis, Docker volumes or folders covered,</li>
+<li>your server is small, or you want the restore test without any setup.</li>
+</ul>
+<p>Not sure? Both are free. See the <a href="compare.html">comparison with five more tools</a>, or click through the <a href="./#demo">demo</a>.</p>

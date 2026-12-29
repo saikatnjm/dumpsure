@@ -1,0 +1,31 @@
+title: A small open source Docker database backup tool | Dumpsure
+description: Dumpsure finds the databases in your containers, backs them up every night and restores them every week as a test. Free, self-hosted, one 2.6 MB program.
+short: Docker database backup tool
+heading: A small Docker database backup tool that tests its own backups
+date: 2026-12-29
+order: 8
+
+<p class="lead">Install one program, choose a database from the list, and you are done. It backs up at night and proves once a week that the backup restores.</p>
+<h2>What it looks after</h2>
+<ul class="know">
+<li>PostgreSQL, MySQL, MariaDB, MongoDB and Redis in Docker containers</li>
+<li>Docker volumes and normal folders, with safe copies of the SQLite databases inside</li>
+</ul>
+<h2>How you use it</h2>
+<ol>
+<li>Run the install line on your server. You need Linux with systemd, and Docker.</li>
+<li>Open the page and choose a password.</li>
+<li>Press <b>Add backup</b>. Dumpsure lists the databases it found in your running containers. Pick one.</li>
+<li>Press <b>Back up now</b>, then <b>Test now</b>, to see it work. After that it runs by itself.</li>
+</ol>
+<pre>curl -fsSL https://saikatnjm.github.io/dumpsure/install.sh | sh</pre>
+<h2>What happens in a test</h2>
+<p>Dumpsure starts a temporary container without a network from the same image as your database, restores the backup into it, and counts the rows of every table. Then it removes the container. Your own database is not touched. If a table is missing or a count is wrong, you see which one, and you can get an email or a webhook call.</p>
+<h2>What it costs your server</h2>
+<ul class="know">
+<li>2.6 MB on disk, and about 5 MB of memory while it waits.</li>
+<li>A test may use one processor core and 1 GB of memory at most for the database, so your apps keep running well.</li>
+</ul>
+<h2>When it is not the right tool</h2>
+<p>It has no encryption, no support for several servers, and can't go back to a chosen minute. The <a href="compare.html">comparison</a> names tools that do. It is also young, so try it beside your current backups first.</p>
+<p class="actions left"><a class="button main" href="./#install">Install Dumpsure</a><a class="button" href="./#demo">Try the demo</a></p>

@@ -1,0 +1,37 @@
+title: Redis backup and restore in Docker (and the appendonly trap)
+description: Save a Redis snapshot from a Docker container with redis-cli --rdb and restore dump.rdb correctly. With appendonly on, Redis can start empty: here is the fix.
+short: Redis in Docker
+heading: How to back up and restore Redis in Docker
+date: 2026-12-29
+order: 6
+
+<p class="lead">Taking the backup is easy. Restoring it has one trap: with <code>appendonly</code> on, Redis can ignore your <code>dump.rdb</code> and start empty.</p>
+<h2>Back it up</h2>
+<p>This asks the running server in the container <code>db</code> for a fresh snapshot:</p>
+<pre>docker exec db sh -c 'redis-cli --rdb /tmp/backup.rdb >/dev/null && cat /tmp/backup.rdb && rm /tmp/backup.rdb' > dump.rdb</pre>
+<p>If Redis has a password, put it in the environment variable <code>REDISCLI_AUTH</code>, for example with <code>docker exec -e REDISCLI_AUTH db &hellip;</code>, so that it doesn't show in the command.</p>
+<p>A good file starts with the word <code>REDIS</code>:</p>
+<pre>head -c 5 dump.rdb</pre>
+<h2>Restore it</h2>
+<p>Put the file into a new volume and start Redis on it, <b>without</b> appendonly:</p>
+<pre>docker volume create redis_restored
+docker run --rm --network none -i -v redis_restored:/data redis:7 sh -c 'cat > /data/dump.rdb' < dump.rdb
+docker run -d --name redis-new -v redis_restored:/data redis:7
+docker exec redis-new redis-cli dbsize</pre>
+<p>The last command shows the number of keys. Compare it with your old server. Keys that have expired in the meantime are gone, which is normal.</p>
+<h2>The appendonly trap</h2>
+<p>We gave the same file to Redis 7 twice:</p>
+<div class="scroll"><table>
+<thead><tr><th scope="col">Started with</th><th scope="col">Keys after start</th></tr></thead>
+<tbody>
+<tr><th scope="row">Default settings</th><td>3 of 3</td></tr>
+<tr><th scope="row"><code>--appendonly yes</code></th><td>0 of 3</td></tr>
+</tbody></table></div>
+<p>With appendonly on, Redis loads its append-only files and not <code>dump.rdb</code>. In a new volume there are none, so it starts empty, without an error.</p>
+<p>If you use appendonly, start as shown above and switch it on while Redis runs. It then writes the append-only files from the data in memory:</p>
+<pre>docker exec redis-new redis-cli config set appendonly yes
+docker exec redis-new redis-cli info persistence | grep -E 'aof_enabled|aof_rewrite_in_progress'</pre>
+<p>Wait until it says <code>aof_rewrite_in_progress:0</code>. From then on you can start the container with <code>--appendonly yes</code> again.</p>
+<h2>Do you need a backup of Redis?</h2>
+<p>If it is only a cache, no. If it holds job queues, sessions or counters that you can't make again, yes.</p>
+<p><a href="./">Dumpsure</a> takes the snapshot every night and loads it into a temporary Redis every week to compare the number of keys. It is tested with Redis 7 and 8 and Valkey 8.</p>

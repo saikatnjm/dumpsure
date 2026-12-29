@@ -1,0 +1,32 @@
+title: MongoDB backup in Docker: mongodump and mongorestore
+description: Back up MongoDB in a Docker container with mongodump, without showing the password, restore it with mongorestore, and check the number of documents.
+short: MongoDB in Docker
+heading: How to back up and restore MongoDB in Docker
+date: 2026-12-29
+order: 5
+
+<p class="lead">Run <code>mongodump</code> inside the container and save one archive file outside it.</p>
+<p>The container is called <code>db</code> and the database <code>shop</code>.</p>
+<h2>Back it up</h2>
+<p>If MongoDB has no login:</p>
+<pre>docker exec db mongodump --quiet --db shop --archive --gzip > shop.archive.gz</pre>
+<p>If you started it with <code>MONGO_INITDB_ROOT_USERNAME</code> and <code>MONGO_INITDB_ROOT_PASSWORD</code>:</p>
+<pre>docker exec db sh -c 'echo "$MONGO_INITDB_ROOT_PASSWORD" | mongodump --quiet --username "$MONGO_INITDB_ROOT_USERNAME" --authenticationDatabase admin --db shop --archive --gzip' > shop.archive.gz</pre>
+<p>This hands over the password without putting it in the command, where other programs on the machine could see it. Never add <code>-t</code> to <code>docker exec</code> here: it would damage the archive.</p>
+<h2>Prove it restores</h2>
+<p>Start an empty MongoDB of the same version and restore into it:</p>
+<pre>docker run -d --name restore-test --network none mongo:8.0
+until docker exec restore-test mongosh --quiet --eval 'db.runCommand({ping: 1}).ok' >/dev/null 2>&1; do sleep 1; done
+docker exec -i restore-test mongorestore --archive --gzip --stopOnError < shop.archive.gz</pre>
+<p>The last line of its answer tells you how many documents were restored and how many failed. Count them per collection as well:</p>
+<pre>docker exec restore-test mongosh --quiet shop --eval 'db.getCollectionNames().sort().forEach(c => print(c, db[c].countDocuments()))'</pre>
+<p>Run the same count on your own database and compare, then clean up:</p>
+<pre>docker rm -fv restore-test</pre>
+<h2>Good to know</h2>
+<ul class="know">
+<li><b>Collections can be moments apart.</b> <code>mongodump</code> copies them one after another. If an order and its payment are written in between, one can be missing. Back up when your app is quiet.</li>
+<li><b>Replica sets</b> can add <code>--oplog</code> to a dump of the whole server, which closes that gap.</li>
+<li><b>Restoring over existing data:</b> <code>mongorestore</code> keeps documents that are already there. <code>--drop</code> removes each collection first, so be sure before you use it.</li>
+</ul>
+<h2>Or let it run by itself</h2>
+<p><a href="./">Dumpsure</a> does this every night, restores the newest backup every week into a container without a network, and compares the number of documents in every collection. It is tested with MongoDB 7 and 8.</p>

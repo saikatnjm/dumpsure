@@ -7,7 +7,8 @@ out=$1
 here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$out/demo"
 for f in "$here"/*; do [ -d "$f" ] || cp "$f" "$out/"; done
-rm "$out/build.sh" "$out/pages.py"
+rm "$out/build.sh" "$out/pages.py" "$out/previews.sh"
+cp -r "$here/og" "$out/"
 mv "$out/demo.js" "$out/demo/demo.js"
 cp "$here"/../web/icon.svg "$here"/../web/signature.js "$out/"
 cp "$here"/../web/* "$out/demo/"
