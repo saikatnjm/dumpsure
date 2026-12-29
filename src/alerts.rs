@@ -69,7 +69,7 @@ fn quote(s: &str) -> String {
 }
 
 /// Runs curl with its settings on standard input, so addresses and passwords stay out of sight.
-fn curl(lines: &[(&str, String)]) -> Res<()> {
+fn curl(lines: &[(&str, String)]) -> Res<String> {
     let mut text = String::from("silent\nshow-error\nfail\ngloboff\nmax-time = 30\nconnect-timeout = 10\noutput = \"/dev/null\"\n");
     for (k, v) in lines {
         text += &if v.is_empty() { format!("{k}\n") } else { format!("{k} = {}\n", quote(v)) };
@@ -77,14 +77,14 @@ fn curl(lines: &[(&str, String)]) -> Res<()> {
     let failed = |e: std::io::Error| problem(format!("Could not start curl: {e}."), "Check that curl is installed.");
     let mut c = tool("curl", 40);
     // -q: ignore any personal curl settings.
-    c.args(["-q", "-K", "-"]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
+    c.args(["-q", "-K", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = c.spawn().map_err(failed)?;
     if let Some(mut i) = child.stdin.take() {
         let _ = i.write_all(text.as_bytes());
     }
     let out = child.wait_with_output().map_err(failed)?;
     if out.status.success() {
-        return Ok(());
+        return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
     }
     let next = "Check the address and your internet connection.";
     Err(match out.status.code() {
@@ -101,6 +101,11 @@ fn curl(lines: &[(&str, String)]) -> Res<()> {
             problem(format!("It could not be sent: {}", e.trim().chars().take(200).collect::<String>()), "Check the Alerts page.")
         }
     })
+}
+
+/// Where a web address sends its visitors.
+pub fn leads_to(url: &str) -> Res<String> {
+    curl(&[("url", url.into()), ("proto", "=http,https".into()), ("write-out", "%{redirect_url}".into())])
 }
 
 fn base64(data: &[u8]) -> String {
@@ -155,7 +160,7 @@ fn mail(c: &Channels, password: Option<&str>, title: &str, body: &str, store: &S
     }
     let sent = curl(&lines);
     let _ = fs::remove_file(&path);
-    sent
+    sent.map(drop)
 }
 
 fn hook(url: &str, title: &str, body: &str, kind: &str) -> Res<()> {
@@ -168,6 +173,7 @@ fn hook(url: &str, title: &str, body: &str, kind: &str) -> Res<()> {
         ("header", "Content-Type: application/json".into()),
         ("data-raw", json.to_string()),
     ])
+    .map(drop)
 }
 
 const EMAIL: i64 = 1;
@@ -221,7 +227,7 @@ pub fn deliver(store: &Store) -> Res<()> {
 /// stop, and the monitor raises the alarm that we no longer can.
 pub fn ping(store: &Store) -> Res<()> {
     match store.secret("ping")?.filter(|_| store.channels().is_ok_and(|c| !c.ping.is_empty())) {
-        Some(url) => curl(&[("url", url), ("proto", "=http,https".into())]),
+        Some(url) => curl(&[("url", url), ("proto", "=http,https".into())]).map(drop),
         None => Ok(()),
     }
 }

@@ -1,5 +1,6 @@
 //! Backups and restore tests of MongoDB and Redis, in throwaway containers with made-up data.
 //! Run with: cargo test --test nosql -- --ignored
+//! Other versions: DUMPSURE_TEST_REDIS=valkey/valkey:8 DUMPSURE_TEST_MONGO=mongo:7.0
 
 use flate2::{read::GzDecoder, write::GzEncoder, Compression};
 use sha2::{Digest, Sha256};
@@ -14,6 +15,11 @@ use std::{
 
 const LABEL: &str = "dumpsure.dev-test=1";
 const OURS: &str = "dumpsure.restore-test";
+
+/// The version to test, which can be another one than usual.
+fn image(name: &str, usual: &str) -> String {
+    std::env::var(format!("DUMPSURE_TEST_{name}")).unwrap_or_else(|_| usual.into())
+}
 
 fn text(o: &Output) -> String {
     format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))
@@ -198,7 +204,8 @@ fn fails(o: &Output, words: &str) {
 #[test]
 #[ignore = "needs Docker and the mongo:8.0 image"]
 fn mongodb() {
-    let l = Lab::new("mongo", ".archive.gz", &["-e", "MONGO_INITDB_ROOT_USERNAME=boss", "-e", &format!("MONGO_INITDB_ROOT_PASSWORD={}", secret()), "mongo:8.0", "--wiredTigerCacheSizeGB", "0.25"]);
+    let image = &image("MONGO", "mongo:8.0");
+    let l = Lab::new("mongo", ".archive.gz", &["-e", "MONGO_INITDB_ROOT_USERNAME=boss", "-e", &format!("MONGO_INITDB_ROOT_PASSWORD={}", secret()), image, "--wiredTigerCacheSizeGB", "0.25"]);
     l.wait("mongosh --quiet --norc --nodb --eval \"connect('mongodb://127.0.0.1/').getSiblingDB('admin').auth('boss',process.env.PW)\"");
     l.mongo("shop", "db.orders.insertMany([...Array(3000).keys()].map(i=>({i,t:'ভাষা `(5 documents)`',made:new Date(Date.now()-i*1000),n:NumberDecimal('1.10'),b:new BinData(0,'AP8n')})));\
         db.orders.createIndex({i:1},{unique:true});db.getCollection('odd (7 documents)').insertOne({a:1});db.createCollection('none');db.createCollection('capped',{capped:true,size:5000});db.capped.insertOne({a:1});\
@@ -243,7 +250,7 @@ fn mongodb() {
     l.killed("big");
 
     // A server without any login.
-    let open = Lab::new("mongo-open", ".archive.gz", &["mongo:8.0", "--wiredTigerCacheSizeGB", "0.25"]);
+    let open = Lab::new("mongo-open", ".archive.gz", &[image, "--wiredTigerCacheSizeGB", "0.25"]);
     open.wait("mongosh --quiet --norc shop --eval 'db.a.insertOne({a:1})'");
     good(&open.backup("open", "shop", &[]).output().unwrap());
     drop(open);
@@ -265,7 +272,9 @@ fn mongodb() {
 #[test]
 #[ignore = "needs Docker and the redis:7 image"]
 fn redis() {
-    let l = Lab::new("redis", ".rdb.gz", &["redis:7", "redis-server", "--databases", "20", "--enable-debug-command", "yes", "--requirepass", &secret()]);
+    let image = &image("REDIS", "redis:7");
+    let valkey = image.contains("valkey");
+    let l = Lab::new("redis", ".rdb.gz", &[image, "redis-server", "--databases", "20", "--enable-debug-command", "yes", "--requirepass", &secret()]);
     l.wait("REDISCLI_AUTH=\"$PW\" redis-cli ping | grep -q PONG");
     let login = l.secret_file("login", &secret());
     let login = ["--password-file", login.as_str()];
@@ -283,6 +292,23 @@ fn redis() {
         all += &format!("zadd z{name} {}\n", take(many(&|i| format!("{i}.5 m{i}")), 2));
         all += &format!("hset h{name} {}\nhset e{name} {}\nhexpire e{name} 5000 fields 2 f0 f1\n", take(many(&|i| format!("f{i} v{i}")), 2), take(many(&|i| format!("f{i} v{i}")), 2));
     }
+    if valkey {
+        // Valkey 8 has no end time for a single field.
+        all = all.lines().filter(|l| !l.starts_with("hexpire")).map(|l| format!("{l}\n")).collect();
+    }
+    // Redis 8 brings types of its own, which are stored by add-ons.
+    let own = l.inside("REDISCLI_AUTH=\"$PW\" redis-cli module list | grep -q ReJSON").status.success();
+    if own {
+        all += "json.set doc $ '{\"a\":[1,2,{\"b\":null}]}'\nbf.add bloom a\ncf.add cuckoo a\ntopk.reserve top 5\ncms.initbydim cms 100 5\ntdigest.create td\n\
+            ts.create temp labels room a\nts.add temp 1000 21.5\nvadd vec values 3 0.1 0.2 0.3 thing\nft.create idx on hash prefix 1 h schema f0 text\n";
+        // Newer types of 8.12: arrays, end times in sets, compressed bitmaps, shared field names, and streams that notice repeats.
+        all += "arset ar 0 5 x\narset ar 9 1.5\narset ar 5000000 a-much-longer-text-than-the-others\narinsert ar2 x\n\
+            sadd xs a b\nsexpire xs 5000 members 1 a\nsadd xl m0 m1\nconfig set set-max-listpack-entries 1\nsadd xl m2\nsexpire xl 5000 members 1 m1\n\
+            config set bitmap-default-roaring yes\nsetbit roar 400000000 1\nxadd idem * a 1\nxadd idem idmp p1 i9 * a 1\nxgroup create idem g 0\nxreadgroup group g al count 9 streams idem >\n\
+            config set hash-min-template-entries 1\nconfig set hash-max-template-entries 100\nhset tm1 name a age 1\nhset tm2 name b age 2\n";
+        all += &format!("hset tm3 name {long} age 3\nhset tm4 name {long} age 4\n");
+    }
+    let keys = if own { 41 } else { 23 };
     all += "geoadd geo 90.4 23.8 dhaka\npfadd hll a b c\nsetbit bits 70000 1\n";
     all += &(0..300).map(|i| format!("xadd stream * a {i}\n")).collect::<String>();
     all += "xgroup create stream g 0\nxreadgroup group g alice count 9 streams stream >\nxgroup create stream g2 $\n";
@@ -290,11 +316,11 @@ fn redis() {
     l.redis(&all);
     let state = || l.redis("debug digest\ndbsize\nselect 19\ndbsize\nconfig get save\nconfig get dir");
     let o = good(&l.backup("hard", "all keys", &login).output().unwrap());
-    assert!(o.contains("2 databases, 23 keys") && !o.contains("Warning"), "{o}");
+    assert!(o.contains(&format!("2 databases, {keys} keys")) && !o.contains("Warning"), "{o}");
     // One of them expires in the meantime, which is not a loss.
     sleep(Duration::from_secs(6));
     let before = state();
-    assert!(good(&l.test("hard", "all keys")).contains("2 databases and 23 keys match."));
+    assert!(good(&l.test("hard", "all keys")).contains(&format!("2 databases and {keys} keys match.")));
     assert_eq!(state(), before, "the live database changed");
     assert_eq!(l.traces(), "", "left in the container");
 
@@ -302,7 +328,7 @@ fn redis() {
     l.redis("del geo");
     good(&l.backup("less", "all keys", &login).output().unwrap());
     l.swap("hard", &l.contents("less"));
-    fails(&l.test("hard", "all keys"), "The database 0 has 20 keys, but should have 22 keys.");
+    fails(&l.test("hard", "all keys"), &format!("The database 0 has {} keys, but should have {} keys.", keys - 3, keys - 1));
     l.swap("hard", &whole[..whole.len() / 2]);
     fails(&l.test("hard", "all keys"), "The backup did not restore.");
     let mut changed = whole.clone();
@@ -333,7 +359,7 @@ fn redis() {
 
     // Now it is large enough to catch in the middle. The image's own variable holds the password.
     drop(l);
-    let l = Lab::new("redis", ".rdb.gz", &["-e", &format!("REDIS_PASSWORD={}", secret()), "redis:7", "redis-server", "--enable-debug-command", "yes", "--requirepass", &secret()]);
+    let l = Lab::new("redis", ".rdb.gz", &["-e", &format!("REDIS_PASSWORD={}", secret()), image, "redis-server", "--enable-debug-command", "yes", "--requirepass", &secret()]);
     l.wait("REDISCLI_AUTH=\"$PW\" redis-cli ping | grep -q PONG");
     l.redis("debug populate 400000 key 300");
     l.killed("all keys");

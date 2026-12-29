@@ -246,7 +246,9 @@ fn restore(
     }
     let same = |version: String| {
         let (was, is) = (m.kind.series(&m.version), m.kind.series(&version));
-        if was == is && m.kind.exactly(&version) == m.kind {
+        // Before 0.2.1, Valkey was noted as the Redis it says it is.
+        let old_note = version.contains("Valkey") && !m.version.contains("Valkey");
+        if (was == is || old_note) && m.kind.exactly(&version) == m.kind {
             return Ok(());
         }
         Err(problem(

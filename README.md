@@ -8,7 +8,7 @@ One small program written in Rust, about 2.6 MB. No separate database or runtime
 
 ![The overview page: everything is proven to restore](docs/overview.png)
 
-This is an early version. Try it on data you can lose before you rely on it.
+This is an early version. Try it on data you can lose before you rely on it. Buckets and email alerts are tested only against stand-ins on one computer so far, not yet with a real S3 provider or a mail server that needs a password.
 
 ## Install
 
@@ -25,6 +25,8 @@ curl -fsSL https://saikatnjm.github.io/dumpsure/install.sh | sh -s -- --remove
 ```
 
 The installer prints a setup code. Open <http://127.0.0.1:7432>, enter the code and choose a password.
+
+Once a day, Dumpsure asks GitHub for the newest version number and tells you on its page when there is a newer one. It never updates by itself, and it sends nothing about you or your data. You can turn this off in Settings.
 
 To only try it, download the `.tar.gz` for your computer from [Releases](https://github.com/saikatnjm/dumpsure/releases/latest), unpack it, and run `./dumpsure serve` in the new folder.
 
@@ -164,8 +166,8 @@ Restore tests may use only one processor core and 1 GB of memory, so that your o
 - **Database users are not in a backup.** Create them, and their passwords, again after a restore.
 - **Backups are not encrypted.** Use an encrypted disk, or your bucket's own encryption.
 - **MySQL and MariaDB:** leave the user name empty to use root with the password the container was set up with. Other users may not see everything, and Dumpsure warns you or stops when that happens. MyISAM tables cannot be copied at one single moment, so InnoDB is safer.
-- **MongoDB** is copied one collection at a time, so collections can be moments apart while your app writes. It needs the official image of version 5 or newer. Sharded clusters are not supported. Leave the user name empty to use the root user the container was set up with; any other user needs the `backup` role to read everything.
-- **Redis** is always backed up as a whole. Enter its password if it has one. Redis makes the snapshot in a second process, which needs some extra memory for a moment. A test loads everything into memory, so it needs about one and a half times the memory your data uses. Of a cluster, only the part in that container is saved.
+- **MongoDB** is copied one collection at a time, so collections can be moments apart while your app writes. It needs the official image of version 5 or newer; 7.0 and 8.0 are tested. Sharded clusters are not supported. Leave the user name empty to use the root user the container was set up with; any other user needs the `backup` role to read everything.
+- **Redis** 7 and 8 and Valkey 8 are tested. It is always backed up as a whole. Enter its password if it has one. Redis makes the snapshot in a second process, which needs some extra memory for a moment. A test loads everything into memory, so it needs about one and a half times the memory your data uses. Of a cluster, only the part in that container is saved.
 - **A volume that holds a running database is refused.** Copying those files while they change gives a broken backup. Add the database instead. When a folder turns out to hold the data of PostgreSQL, MySQL, MariaDB or MongoDB, Dumpsure warns you. For any other database server, stop it before you copy its files.
 - **Files that change while they are copied** are read again. If one never holds still, Dumpsure keeps the backup and warns you. Extended attributes and ACLs are not kept, and hard links become separate files.
 - **Your data is only read.** Tests run in a temporary container with no network and limited memory, which is removed afterwards.

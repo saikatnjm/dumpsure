@@ -10,6 +10,7 @@ use crate::{
     plan::{self, Plan},
     restore,
     store::{Fresh, Protected, Store},
+    update,
     util::*,
 };
 use argon2::{
@@ -220,6 +221,7 @@ impl App {
             }
         }
         alerts::deliver(&store)?;
+        update::look(&store, &self.data, t)?;
         let next = plan.backup_slot(t, true).min(plan.test_slot(t, true)) - t;
         Ok(if plan.on { next.clamp(1, 60) as u64 } else { 60 })
     }
@@ -423,6 +425,15 @@ impl App {
                 let p = Plan { since: now(), ..parse(&body)? };
                 p.check()?;
                 lock(&self.store).set_json("plan", &p)?;
+                let _ = lock(&self.wake).send(());
+                ok
+            }
+            (true, "/api/settings/updates") => {
+                #[derive(Deserialize)]
+                struct F {
+                    on: bool,
+                }
+                update::turn(&lock(&self.store), parse::<F>(&body)?.on)?;
                 let _ = lock(&self.wake).send(());
                 ok
             }
@@ -707,7 +718,7 @@ impl App {
             "now": now(), "databases": out,
             "next_backup": plan.on.then(|| plan.backup_slot(now(), true)),
             "next_test": plan.on.then(|| plan.test_slot(now(), true)),
-            "alerts": store.channels()?.any(),
+            "alerts": store.channels()?.any(), "version": env!("CARGO_PKG_VERSION"), "update": update::found(&store)?,
             "alert_problem": trouble.as_deref().map(|t| {
                 let (what, next) = Problem::split(t);
                 json!({"what": what, "next": next})
@@ -752,7 +763,7 @@ impl App {
         let store = lock(&self.store);
         Ok((200, json!({
             "plan": store.plan()?.unwrap_or_default(), "alerts": store.channels()?, "smtp": store.secret("smtp")?.is_some(),
-            "bucket": store.bucket()?, "version": env!("CARGO_PKG_VERSION"),
+            "bucket": store.bucket()?, "version": env!("CARGO_PKG_VERSION"), "updates": update::on(&store)?,
             "program": std::env::current_exe().and_then(std::fs::metadata).map(|m| size(m.len())).ok(),
             "memory": memory().map(size), "started_in": format!("{:.2} s", self.started_in.as_secs_f32().max(0.01)),
         })))

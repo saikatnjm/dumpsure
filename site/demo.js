@@ -84,7 +84,7 @@
       const all = Object.entries(places);
       return { backups: backups.map(b => ({ ...b, size: size(b.bytes) })), tests, places: all.map(([place, [count, n]]) => ({ place, count, size: size(n) })), used: size(all.reduce((n, p) => n + p[1][1], 0)), versions: Object.fromEntries(dbs.map(d => [d.id, d.version])) };
     },
-    settings: () => ({ plan, alerts: channels, smtp: true, bucket, version: 'demo', program: '2.6 MB', memory: '4.9 MB', started_in: '0.09 s' }),
+    settings: () => ({ plan, alerts: channels, smtp: true, bucket, version: 'demo', updates: true, program: '2.6 MB', memory: '4.9 MB', started_in: '0.09 s' }),
     'settings/plan': b => Object.assign(plan, b) && {},
     'settings/alerts': b => {
       const { password, webhook_url: hook, ping_url: ping, ...rest } = b;
@@ -92,6 +92,7 @@
       return {};
     },
     'settings/alerts/test': () => ({}),
+    'settings/updates': () => ({}),
     'settings/bucket': b => {
       if (!b.bucket) no('The bucket name is not right.', 'Enter only its name, such as my-backups.');
       bucket = { ...b, secret: undefined };

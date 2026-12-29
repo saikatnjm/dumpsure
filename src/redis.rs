@@ -26,6 +26,8 @@ exec "$(command -v redis-cli || command -v valkey-cli || echo redis-cli)" "$@""#
 /// backup are kept and can be counted.
 const LOAD: &str = r#"read -r p; mkdir -p /data; cat > /data/dump.rdb || exit 1
 s="$(command -v redis-server || command -v valkey-server)"; c="$(command -v redis-cli || command -v valkey-cli)"
+# The image starts the server with its add-ons. This container is locked down already, and has no right to do more.
+export SKIP_DROP_PRIVS=1
 $(command -v docker-entrypoint.sh) "${s##*/}" --dir /data --dbfilename dump.rdb --save "" --appendonly no --databases "$1" \
   --replicaof 127.0.0.1 1 --bind 127.0.0.1 --logfile /data/log --daemonize yes >&2 || exit 1
 until [ "$("$c" ping 2>/dev/null)" = PONG ]; do
@@ -61,7 +63,11 @@ impl Session {
     }
 
     pub fn version(&mut self) -> Res<String> {
-        Ok(self.field("redis_version").into())
+        // Valkey calls itself an old Redis too, for programs that only know Redis.
+        Ok(match self.field("valkey_version") {
+            "" => self.field("redis_version").into(),
+            v => format!("{v} (Valkey)"),
+        })
     }
 
     pub fn size(&mut self) -> Res<u64> {
@@ -131,7 +137,7 @@ pub fn restore(s: &Scratch, from: &mut impl Read, databases: u32, limit: u64) ->
 /// Counts the keys of each database in a snapshot. None if it holds a type of
 /// value that did not exist when this was written.
 pub fn count(from: impl Read) -> io::Result<Option<BTreeMap<u64, i64>>> {
-    let mut r = Snapshot(from);
+    let mut r = Snapshot(from, BTreeMap::new());
     let head: [u8; 9] = r.take()?;
     if !head.starts_with(b"REDIS") && !head.starts_with(b"VALKEY") {
         return Err(io::ErrorKind::InvalidData.into());
@@ -153,6 +159,12 @@ pub fn count(from: impl Read) -> io::Result<Option<BTreeMap<u64, i64>>> {
             0xf7 => r.lens(1)? && r.module()?,
             0xf5 => r.strings(1)?,
             0xf4 => r.lens(3)?,
+            // Field names that many hashes share.
+            0xf2 => {
+                let (id, n) = (r.len()?, r.len()?);
+                r.1.insert(id, n);
+                r.strings(n)?
+            }
             kind => {
                 *found.entry(db).or_default() += 1;
                 r.strings(1)? && r.value(kind)?
@@ -164,8 +176,9 @@ pub fn count(from: impl Read) -> io::Result<Option<BTreeMap<u64, i64>>> {
     }
 }
 
-/// Walks through a snapshot without keeping any of it. True means understood.
-struct Snapshot<R>(R);
+/// Walks through a snapshot and keeps only how many names each set of shared
+/// field names has. True means understood.
+struct Snapshot<R>(R, BTreeMap<u64, u64>);
 
 impl<R: Read> Snapshot<R> {
     fn take<const N: usize>(&mut self) -> io::Result<[u8; N]> {
@@ -237,7 +250,7 @@ impl<R: Read> Snapshot<R> {
 
     fn value(&mut self, kind: u8) -> io::Result<bool> {
         match kind {
-            0 | 9..=13 | 16 | 17 | 20 => self.strings(1),
+            0 | 9..=13 | 16 | 17 | 20 | 30 => self.strings(1),
             1 | 2 | 14 => {
                 let n = self.len()?;
                 self.strings(n)
@@ -271,7 +284,7 @@ impl<R: Read> Snapshot<R> {
                 }
                 Ok(true)
             }
-            15 | 19 | 21 => self.stream(kind),
+            15 | 19 | 21 | 27 => self.stream(kind),
             24 => {
                 self.skip(8)?;
                 for _ in 0..self.len()? {
@@ -280,7 +293,39 @@ impl<R: Read> Snapshot<R> {
                 }
                 Ok(true)
             }
-            25 => Ok(self.skip(8)? && self.strings(1)?),
+            25 | 34 => Ok(self.skip(8)? && self.strings(1)?),
+            // From here on, types of Redis 8. Each was checked against a real snapshot of 8.12.
+            28 => {
+                let n = self.len()?;
+                if self.len()? == 1 {
+                    self.lens(1)?;
+                }
+                for _ in 0..n {
+                    self.lens(1)?;
+                    match self.len()? {
+                        0 | 3 => self.strings(1)?,
+                        1 | 2 => self.skip(8)?,
+                        _ => return Ok(false),
+                    };
+                }
+                Ok(true)
+            }
+            32 => {
+                let id = self.len()?;
+                match self.1.get(&id).copied() {
+                    Some(n) => self.strings(n),
+                    None => Err(io::ErrorKind::InvalidData.into()),
+                }
+            }
+            33 => Ok(self.lens(1)? && self.strings(1)?),
+            35 => {
+                self.skip(8)?;
+                for _ in 0..self.len()? {
+                    self.lens(1)?;
+                    self.strings(1)?;
+                }
+                Ok(true)
+            }
             _ => Ok(false),
         }
     }
@@ -303,6 +348,22 @@ impl<R: Read> Snapshot<R> {
                 let waiting = self.len()?;
                 self.skip(waiting.saturating_mul(16))?;
             }
+            if kind >= 27 {
+                let given_back = self.len()?;
+                self.skip(given_back.saturating_mul(16))?;
+            }
+        }
+        if kind >= 27 {
+            // Remembers who sent what, so that nothing is added twice.
+            self.lens(2)?;
+            for _ in 0..self.len()? {
+                self.strings(1)?;
+                for _ in 0..self.len()? {
+                    self.strings(1)?;
+                    self.lens(2)?;
+                }
+            }
+            self.lens(2)?;
         }
         Ok(true)
     }

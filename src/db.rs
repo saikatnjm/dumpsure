@@ -150,6 +150,7 @@ impl Kind {
             Kind::Mysql => "mysql",
             Kind::Mariadb => "mariadb",
             Kind::Mongodb => "mongo",
+            Kind::Redis if version.contains("Valkey") => "valkey/valkey",
             Kind::Redis => "redis",
             Kind::Files => "files",
         };
@@ -326,6 +327,7 @@ mod tests {
         assert_eq!(Kind::Mariadb.image("11.8.10-MariaDB-ubu2404"), "mariadb:11.8");
         assert_eq!(Kind::Mysql.image("8.4.7"), "mysql:8.4");
         assert_eq!(Kind::Postgresql.image("15.19 (Debian 15.19-1.pgdg13+2)"), "postgres:15");
+        assert_eq!(Kind::Redis.image("8.1.13 (Valkey)"), "valkey/valkey:8.1");
         assert_eq!(Kind::Postgresql.series("18beta1"), "18");
         for k in [Kind::Postgresql, Kind::Mysql, Kind::Mariadb, Kind::Mongodb, Kind::Redis, Kind::Files] {
             assert_eq!(Kind::from_id(k.id()), k);

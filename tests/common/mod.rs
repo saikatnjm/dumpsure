@@ -100,6 +100,8 @@ impl Site {
         let path = format!("{}/.cache/dumpsure-tools:{}", std::env::var("HOME").unwrap(), std::env::var("PATH").unwrap());
         let mut child = Command::new(env!("CARGO_BIN_EXE_dumpsure"))
             .env("PATH", path)
+            // Tests never ask the real one.
+            .env("DUMPSURE_NEWEST", "http://127.0.0.1:9/")
             .args(["serve", "--listen", "127.0.0.1:0", "--data"]).arg(self.dir.join("data"))
             .stdout(Stdio::piped()).spawn().unwrap();
         let mut out = BufReader::new(child.stdout.take().unwrap());

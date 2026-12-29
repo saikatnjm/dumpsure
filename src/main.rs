@@ -11,6 +11,7 @@ mod postgres;
 mod redis;
 mod restore;
 mod store;
+mod update;
 mod util;
 mod web;
 
@@ -151,7 +152,7 @@ fn go(start: Instant) -> Res<()> {
         ["find"] => {
             let all = docker::containers()?;
             if all.is_empty() {
-                println!("No running PostgreSQL, MySQL or MariaDB containers were found.");
+                println!("No running database containers were found.");
             }
             for c in all {
                 println!("{}  ({}, {})", c.name, c.kind.name(), c.image);

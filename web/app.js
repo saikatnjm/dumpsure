@@ -1,7 +1,7 @@
 const app = document.getElementById('app');
 const dark = matchMedia('(prefers-color-scheme: dark)');
 // `data` is the latest status, `past` the history. `turn` grows with every page change, so late answers are dropped.
-let data = { databases: [] }, past = { backups: [], tests: [], places: [] }, seen = '', timer, turn = 0, shownRows = 25, nav, topbar, page;
+let data = { databases: [] }, past = { backups: [], tests: [], places: [] }, seen = '', timer, turn = 0, shownRows = 25, nav, topbar, page, news, telling = false;
 
 function theme(set) {
   if (set) localStorage.setItem('theme', set);
@@ -157,8 +157,8 @@ const LIVE = ['', 'databases', 'db', 'backups', 'tests'];
 const place = () => { const [name = '', id] = location.hash.replace(/^#\/?/, '').split('/'); return { name, id: Number(id) }; };
 
 async function enter() {
-  nav = h('aside', { id: 'menu' }); topbar = h('header.top'); page = h('main', { tabindex: '-1' });
-  app.replaceChildren(h('.frame', {}, nav, h('.scrim', { onclick: () => menu(false) }), h('.body', {}, topbar, page)));
+  nav = h('aside', { id: 'menu' }); topbar = h('header.top'); news = h('div.news'); page = h('main', { tabindex: '-1' });
+  app.replaceChildren(h('.frame', {}, nav, h('.scrim', { onclick: () => menu(false) }), h('.body', {}, topbar, news, page)));
   menu(false);
   await route();
 }
@@ -204,6 +204,37 @@ function drawTop() {
   document.title = (bad ? `(${bad}) ` : '') + (words ? words + ' · ' : '') + 'Dumpsure';
 }
 
+// ---- a newer version ----
+
+const INSTALL = 'curl -fsSL https://saikatnjm.github.io/dumpsure/install.sh | sh', PAGE = 'https://github.com/saikatnjm/dumpsure/releases/latest';
+const outside = (words, href) => h('a.under-link', { href, target: '_blank', rel: 'noopener noreferrer' }, words);
+function drawNews() {
+  const u = data.update, busy = data.databases.some(d => d.step), show = u && (telling || localStorage.getItem('later') !== u.version);
+  // Drawn again only when something changed, so a selected command stays selected.
+  const key = show ? [u.version, telling, telling && busy].join() : '';
+  if (news.dataset.now === key) return;
+  news.dataset.now = key;
+  if (!show) return news.replaceChildren();
+  const open = on => { telling = on; drawNews(); news.querySelector(on ? '[data-key=copy]' : '[data-key=update]')?.focus(); };
+  const code = h('code', { tabindex: '0' }, INSTALL);
+  news.replaceChildren(h('section.bar' + (telling ? '.open' : ''), { 'aria-label': 'New version' }, icon('new'), h('.grow', {}, h('b', {}, `Dumpsure ${u.version} is out.`), ' ', outside("What's new", PAGE)),
+    !telling && h('button.bare', { onclick: () => { localStorage.setItem('later', u.version); drawNews(); page.focus({ preventScroll: true }); } }, 'Later'),
+    !telling && h('button.main', { 'data-key': 'update', onclick: () => open(true) }, 'Update now'),
+    telling && h('button.bare', { onclick: () => open(false) }, 'Close'),
+    telling && h('.how', {},
+      u.installed ? [h('p', {}, 'Run this in a terminal on the computer where Dumpsure runs. Your backups and settings stay.'),
+        h('.copy', {}, code, h('button.main', { 'data-key': 'copy', onclick: () => copy(code) }, 'Copy')),
+        busy ? h('p.red', {}, 'A backup or test is running now. Wait until it is done, because updating would stop it.') : h('p.soft.small', {}, 'This page reloads by itself when the new version is running.')]
+      : h('p', {}, 'You started this Dumpsure by hand. ', outside('Download the new version', PAGE), ', then start it in place of this one. Your backups and settings stay.'))));
+}
+async function copy(code) {
+  getSelection().selectAllChildren(code);
+  // Browsers offer the clipboard only on safe addresses, so there is an older way too.
+  let done = true;
+  try { await navigator.clipboard.writeText(code.textContent); } catch { done = document.execCommand('copy'); }
+  toast(done ? 'Copied. Paste it in a terminal.' : 'Selected. Press Ctrl+C to copy it.');
+}
+
 // Redraws without losing the keyboard position.
 function keep(draw) {
   const key = document.activeElement?.dataset?.key, opened = [...page.querySelectorAll('details[open][data-key]')].map(x => x.dataset.key);
@@ -228,7 +259,9 @@ async function refresh() {
   try {
     const next = await api('status');
     if (mine !== turn) return;
-    const now = JSON.stringify([next.databases, next.alerts, next.alert_problem, next.next_backup, Math.floor(next.now / 60)]);
+    const now = JSON.stringify([next.databases, next.alerts, next.alert_problem, next.next_backup, Math.floor(next.now / 60), next.update]);
+    // Dumpsure was updated, and this page still belongs to the old one. Forms are left alone.
+    if (data.version && next.version !== data.version && (telling || LIVE.includes(name))) return location.reload();
     if (now !== seen) {
       const history = await api('activity');
       if (mine !== turn) return;
@@ -236,7 +269,7 @@ async function refresh() {
       const d = data.databases.find(x => x.id === id);
       if (!(name in PAGES) && name !== 'add' && !d) return to(name === 'db' || name === 'edit' ? 'databases' : '');
       const live = LIVE.includes(name);
-      keep(() => { drawNav(); drawTop(); if (live) name === 'db' ? database(d) : PAGES[name][2](); });
+      keep(() => { drawNav(); drawTop(); drawNews(); if (live) name === 'db' ? database(d) : PAGES[name][2](); });
       // Pages with a form are drawn once, so nothing typed is ever lost.
       if (!live && first) await (name === 'add' ? edit() : name === 'edit' ? edit(d) : PAGES[name][2]());
       if (first && page.contains(document.activeElement) === false && !document.activeElement?.dataset?.key) page.focus({ preventScroll: true });
@@ -388,11 +421,12 @@ function steps(d, b, version) {
 
 function otherSteps(d, b, version) {
   const q = s => `'${s.replaceAll("'", "'\\''")}'`, mongo = b.type === 'MongoDB', number = /^\d+\.\d+/.exec(version) ?? 'latest';
+  const server = (/Valkey/.test(version) ? 'valkey/valkey:' : 'redis:') + number;
   const step = (words, code) => h('li', {}, words, h('code', { tabindex: '0' }, code));
   const box = more('Restore it yourself', 'Works without Dumpsure', h('ol', {},
     step('Download the backup and check that it is whole. This prints OK:', `echo ${q(b.sha256 + '  ' + b.name)} | sha256sum -c`),
-    mongo ? step('Start an empty database:', `docker run -d --name restored mongo:${number}`) : step('Put the backup in a new volume:', `docker run --rm -i -v restored:/data redis:${number} sh -c 'gunzip > /data/dump.rdb' < ${q(b.name)}`),
-    mongo ? step('Wait ten seconds, then put the backup in:', `gunzip < ${q(b.name)} | docker exec -i restored mongorestore --archive`) : step('Start Redis on it. It reads the backup by itself:', `docker run -d --name restored -v restored:/data redis:${number}`),
+    mongo ? step('Start an empty database:', `docker run -d --name restored mongo:${number}`) : step('Put the backup in a new volume:', `docker run --rm -i -v restored:/data ${server} sh -c 'gunzip > /data/dump.rdb' < ${q(b.name)}`),
+    mongo ? step('Wait ten seconds, then put the backup in:', `gunzip < ${q(b.name)} | docker exec -i restored mongorestore --archive`) : step('Start Redis on it. It reads the backup by itself:', `docker run -d --name restored -v restored:/data ${server}`),
     mongo ? step('Look inside:', `docker exec -it restored mongosh ${q(d.database)}`) : step('Look inside:', 'docker exec -it restored redis-cli info keyspace')),
     h('p.soft.small', {}, mongo ? 'Database users and their passwords are not part of a backup, so create those again. Always restore into an empty server.'
       : 'Passwords and users are not part of a backup, so set those again. Keys that had an end time disappear when that time has passed. If your Redis uses an append-only file, switch it on again only after the first start.'));
@@ -662,12 +696,17 @@ async function settings() {
   const s = await api('settings');
   const link = (ic, words, href) => h('a.button', { href, target: '_blank', rel: 'noopener noreferrer' }, icon(ic), words);
   const line = (title, words, control) => h('.setting', {}, h('.grow', {}, h('b', {}, title), h('span.sub', {}, words)), control);
+  const updates = chips([[true, 'On'], [false, 'Off']], s.updates, 'Look for new versions', async on => {
+    try { await api('settings/updates', { on }); await route(); app.querySelector(`[aria-label="Look for new versions"] [aria-pressed=true]`)?.focus({ preventScroll: true }); } catch (e) { if (!e?.gone) page.prepend(trouble(e)); }
+  });
   put(h('.narrow', {},
     h('.card', {}, h('h2', {}, 'Look'), line('Theme', 'System follows your computer.', chips([['system', 'System'], ['light', 'Light'], ['dark', 'Dark']], theme(), 'Theme', t => { theme(t); drawTop(); })),
       line('Animations', 'Small movements on this page.', chips([['on', 'On'], ['off', 'Off']], motion(), 'Animations', motion))),
     h('.card', {}, h('h2', {}, 'Login'), line('This browser', 'You stay logged in for 30 days.', h('button', { onclick: () => app.querySelector('[data-key=n-out]').click() }, 'Log out')),
       line('Password', 'To change it, run "dumpsure reset-password" on the server.')),
     h('.card', {}, h('h2', {}, 'About'), line('Dumpsure', 'Backups of databases, Docker volumes and folders that are proven to restore.', h('span.soft', {}, s.version)),
+      data.update && line(`Dumpsure ${data.update.version} is out`, 'Your backups and settings stay.', h('button', { onclick: () => { telling = true; drawNews(); scrollTo(0, 0); news.querySelector('[data-key=copy]')?.focus(); } }, 'Update now')),
+      line('Look for new versions', 'Once a day, Dumpsure asks GitHub for the newest version number. Nothing about you or your data is sent.', updates),
       line('Free and open source', 'If it helps you, a star or a coffee helps it grow.', h('.chips', {}, link('star', 'Star on GitHub', 'https://github.com/saikatnjm/dumpsure'), link('cup', 'Buy me a coffee', 'https://buymeacoffee.com/njmsaikat'))),
       h('h3.under', {}, 'Under the hood'), h('dl.facts', {}, [['Program size', s.program], ['Memory now', s.memory], ['Started in', s.started_in]].filter(f => f[1]).map(f => h('div', {}, h('dt', {}, f[0]), h('dd', {}, f[1])))),
       line('One program', 'Written in Rust, with its own small web server. This page is plain JavaScript.'),

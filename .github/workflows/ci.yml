@@ -20,13 +20,17 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - name: Get what the tests use
         run: |
-          for i in postgres:15 mysql:8.4 mariadb:11.8 mongo:8.0 redis:7; do docker pull -q $i; done
+          for i in postgres:15 mysql:8.4 mariadb:11.8 mongo:8.0 redis:7 mongo:7.0 redis:8 valkey/valkey:8; do docker pull -q $i; done
           curl -fsSLo /tmp/rclone.deb https://downloads.rclone.org/v1.76.1/rclone-v1.76.1-linux-amd64.deb
           sudo dpkg -i /tmp/rclone.deb
           # The full-disk test makes a tiny disk of its own, which Ubuntu blocks by default.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # One at a time: every test starts databases of its own.
       - run: cargo test --locked --no-fail-fast -- --include-ignored --test-threads=1
+      - name: Other versions of MongoDB and Redis
+        run: |
+          DUMPSURE_TEST_MONGO=mongo:7.0 DUMPSURE_TEST_REDIS=redis:8 cargo test --locked --test nosql -- --ignored --test-threads=1
+          DUMPSURE_TEST_REDIS=valkey/valkey:8 cargo test --locked --test nosql -- --ignored --exact redis
 
   # The installer on a real systemd: install, answer, restart, update, remove.
   install:
