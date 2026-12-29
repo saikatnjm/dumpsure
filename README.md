@@ -1,5 +1,9 @@
 # Dumpsure
 
+<p align="center">
+  <a href="https://rustyard.store/apps/dumpsure/"><img src="https://rustyard.store/badge.svg" alt="Listed on Rustyard" height="56"></a>
+</p>
+
 Backups of databases, Docker volumes and folders that are proven to restore. **[Try the live demo](https://saikatnjm.github.io/dumpsure/)**
 
 Dumpsure backs up PostgreSQL, MySQL, MariaDB, MongoDB and Redis in Docker, and also Docker volumes and folders. Then it restores the newest backup into a separate temporary place and compares every table and row count, or every file: every week by itself, or whenever you press **Test now**. You see one plain answer: your backups restore, or what is wrong and what to do.
